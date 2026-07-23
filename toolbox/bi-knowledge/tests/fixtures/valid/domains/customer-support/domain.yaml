@@ -1,0 +1,11 @@
+id: customer-support
+title: Customer Support
+owner: owner@example.com
+reviewers:
+  - support-reviewer-one
+  - support-reviewer-two
+review_interval_days: 180
+summary: Business knowledge used to define and interpret Customer Support reporting.
+synonyms:
+  - support
+  - service
