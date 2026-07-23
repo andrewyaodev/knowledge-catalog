@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type { AccessTokenProvider, FetchLike } from "./ado-source.js";
 import { getAzureCliAccessToken } from "./ado-source.js";
 
@@ -37,6 +39,7 @@ export interface AzureDevOpsWorkItemConfig {
   workItemType?: string;
   areaPath?: string;
   tags?: string[];
+  terminalStates?: string[];
 }
 
 interface PatchOperation {
@@ -58,7 +61,7 @@ export class AzureDevOpsWorkItemClient {
       candidate.duePages.some((page) => page.freshness === "stale"),
     )) {
       const title = `[BI Knowledge Review] ${domain.domainTitle}`;
-      const existingId = await this.findOpenWorkItem(title);
+      const existingId = await this.findOpenWorkItem(domain.domainId);
       const operations = this.buildPatch(domain, title, report);
       if (existingId === undefined) {
         const created = await this.requestJson<{ id?: unknown }>(
@@ -79,7 +82,7 @@ export class AzureDevOpsWorkItemClient {
           {
             method: "PATCH",
             headers: { "Content-Type": "application/json-patch+json" },
-            body: JSON.stringify(operations.filter((operation) => operation.path !== "/fields/System.Title")),
+            body: JSON.stringify(operations),
           },
         );
         results.push({ domainId: domain.domainId, action: "updated", workItemId: existingId });
@@ -88,8 +91,15 @@ export class AzureDevOpsWorkItemClient {
     return results;
   }
 
-  private async findOpenWorkItem(title: string): Promise<number | undefined> {
-    const safeTitle = title.replace(/'/g, "''");
+  private async findOpenWorkItem(domainId: string): Promise<number | undefined> {
+    const identityTag = this.identityTag(domainId).replace(/'/g, "''");
+    const terminalStates = this.config.terminalStates ?? ["Closed", "Done", "Removed"];
+    const terminalClause =
+      terminalStates.length > 0
+        ? `AND [System.State] NOT IN (${terminalStates
+            .map((state) => `'${state.replace(/'/g, "''")}'`)
+            .join(", ")}) `
+        : "";
     const result = await this.requestJson<{ workItems?: Array<{ id?: unknown }> }>(
       `${this.baseUrl()}/_apis/wit/wiql?api-version=7.1`,
       {
@@ -98,8 +108,9 @@ export class AzureDevOpsWorkItemClient {
         body: JSON.stringify({
           query:
             "SELECT [System.Id] FROM WorkItems " +
-            `WHERE [System.TeamProject] = @project AND [System.Title] = '${safeTitle}' ` +
-            "AND [System.State] <> 'Closed' ORDER BY [System.ChangedDate] DESC",
+            `WHERE [System.TeamProject] = @project AND [System.Tags] CONTAINS '${identityTag}' ` +
+            terminalClause +
+            "ORDER BY [System.ChangedDate] DESC",
         }),
       },
     );
@@ -133,7 +144,13 @@ export class AzureDevOpsWorkItemClient {
       {
         op: "add",
         path: "/fields/System.Tags",
-        value: [...new Set(["bi-knowledge-review", domain.domainId, ...(this.config.tags ?? [])])].join("; "),
+        value: [
+          ...new Set([
+            "bi-knowledge-review",
+            this.identityTag(domain.domainId),
+            ...(this.config.tags ?? []),
+          ]),
+        ].join("; "),
       },
     ];
     if (this.config.areaPath) {
@@ -144,6 +161,11 @@ export class AzureDevOpsWorkItemClient {
 
   private baseUrl(): string {
     return `${this.config.organizationUrl.replace(/\/+$/, "")}/${encodeURIComponent(this.config.project)}`;
+  }
+
+  private identityTag(domainId: string): string {
+    const digest = createHash("sha256").update(domainId).digest("hex");
+    return `bi-knowledge-domain:${digest}`;
   }
 
   private async requestJson<T = unknown>(url: string, init: RequestInit): Promise<T> {

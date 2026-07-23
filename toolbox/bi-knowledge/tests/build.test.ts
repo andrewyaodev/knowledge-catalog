@@ -59,6 +59,49 @@ describe("governed catalog build", () => {
     expect(codes).toContain("broken_internal_link");
     expect(codes).toContain("section_type_mismatch");
   });
+
+  test("supports multi-segment domain roots without breaking aliases", async () => {
+    const source = new PrefixedSource(new LocalKnowledgeSource(fixtureRoot), "kb/domains");
+    const bundle = await loadBundle(source, "kb\\domains");
+    const catalog = buildCatalog(bundle, new Date("2026-07-24T00:00:00Z"));
+    const errors = validateBundle(bundle, catalog).filter((issue) => issue.severity === "error");
+
+    expect(bundle.domains[0]?.path).toBe("kb/domains/customer-support");
+    expect(errors).toEqual([]);
+  });
+
+  test("rejects and safety-scans files outside the governed structure", async () => {
+    const memory = await MemorySource.from(new LocalKnowledgeSource(fixtureRoot));
+    memory.add(
+      "domains/customer-support/misc/notes.md",
+      `Unclassified content ${"a".repeat(75)}AZDO${"b".repeat(5)}`,
+    );
+    const bundle = await loadBundle(memory);
+    const catalog = buildCatalog(bundle, new Date("2026-07-24T00:00:00Z"));
+    const codes = validateBundle(bundle, catalog).map((issue) => issue.code);
+
+    expect(codes).toContain("unexpected_source_file");
+    expect(codes).toContain("unsafe_azure_devops_pat");
+  });
+
+  test("rejects supersession cycles", async () => {
+    const memory = await MemorySource.from(new LocalKnowledgeSource(fixtureRoot));
+    memory.replace(
+      "domains/customer-support/rules/exclude-evaluation-tenants.md",
+      (content) =>
+        content.replace(
+          /---\r?\n# Evaluation tenant exclusion/,
+          "superseded_by: support.rule.exclude-trials\n---\n# Evaluation tenant exclusion",
+        ),
+    );
+    const bundle = await loadBundle(memory);
+    const catalog = buildCatalog(bundle, new Date("2026-07-24T00:00:00Z"));
+
+    const cycleIssues = validateBundle(bundle, catalog).filter(
+      (issue) => issue.code === "supersession_cycle",
+    );
+    expect(cycleIssues).toHaveLength(2);
+  });
 });
 
 class MemorySource implements KnowledgeSource {
@@ -69,6 +112,7 @@ class MemorySource implements KnowledgeSource {
     for (const filePath of await source.listFiles("domains")) {
       files.set(filePath, (await source.getFile(filePath)).content);
     }
+
     return new MemorySource(files);
   }
 
@@ -78,6 +122,10 @@ class MemorySource implements KnowledgeSource {
       throw new Error(`Missing fixture ${filePath}`);
     }
     this.files.set(filePath, mutate(current));
+  }
+
+  public add(filePath: string, content: string): void {
+    this.files.set(filePath, content);
   }
 
   public async getFile(relativePath: string): Promise<SourceFile> {
@@ -98,5 +146,30 @@ class MemorySource implements KnowledgeSource {
 
   public async listFiles(relativePath: string): Promise<string[]> {
     return [...this.files.keys()].filter((file) => file.startsWith(`${relativePath}/`)).sort();
+  }
+}
+
+class PrefixedSource implements KnowledgeSource {
+  public constructor(
+    private readonly inner: KnowledgeSource,
+    private readonly prefix: string,
+  ) {}
+
+  public async getFile(relativePath: string): Promise<SourceFile> {
+    const innerPath = relativePath.replace(new RegExp(`^${this.prefix}/`), "domains/");
+    const file = await this.inner.getFile(innerPath);
+    return {
+      ...file,
+      metadata: { ...file.metadata, sourcePath: relativePath },
+    };
+  }
+
+  public async listFiles(relativePath: string): Promise<string[]> {
+    if (relativePath !== this.prefix) {
+      throw new Error(`Unexpected prefix ${relativePath}`);
+    }
+    return (await this.inner.listFiles("domains")).map((file) =>
+      file.replace(/^domains\//, `${this.prefix}/`),
+    );
   }
 }

@@ -14,9 +14,11 @@ import {
   type ValidationIssue,
 } from "./contracts.js";
 import { parseFrontmatter } from "./frontmatter.js";
+import { normalizeRelativePath } from "./source.js";
 
 export interface LoadedPage {
   domainId: string;
+  domainPath: string;
   section: SectionName;
   path: string;
   metadata: PageFrontmatter;
@@ -37,26 +39,77 @@ export interface LoadedDomain {
 export interface LoadedBundle {
   domains: LoadedDomain[];
   allFiles: string[];
+  textFiles: Array<{ path: string; content: string }>;
   issues: ValidationIssue[];
   sourceRefOrCommit: string;
 }
 
 export async function loadBundle(source: KnowledgeSource, domainsRoot = "domains"): Promise<LoadedBundle> {
-  const allFiles = await source.listFiles(domainsRoot);
+  const normalizedDomainsRoot = normalizeRelativePath(domainsRoot);
+  const allFiles = await source.listFiles(normalizedDomainsRoot);
+  const escapedRoot = normalizedDomainsRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const manifestPaths = allFiles
-    .filter((file) => /^domains\/[^/]+\/domain\.yaml$/i.test(file))
+    .filter((file) => new RegExp(`^${escapedRoot}/[^/]+/domain\\.yaml$`, "i").test(file))
     .sort();
   const issues: ValidationIssue[] = [];
   const domains: LoadedDomain[] = [];
+  const textFiles: Array<{ path: string; content: string }> = [];
+  const sourceFiles = new Map<string, Promise<Awaited<ReturnType<KnowledgeSource["getFile"]>>>>();
+  const readSource = (filePath: string) => {
+    const existing = sourceFiles.get(filePath);
+    if (existing) {
+      return existing;
+    }
+    const pending = source.getFile(filePath);
+    sourceFiles.set(filePath, pending);
+    return pending;
+  };
   let sourceRefOrCommit = "unknown";
 
   if (manifestPaths.length === 0) {
     issues.push({
       severity: "error",
       code: "no_domains",
-      message: `No domain manifests were found below ${domainsRoot}`,
-      path: domainsRoot,
+      message: `No domain manifests were found below ${normalizedDomainsRoot}`,
+      path: normalizedDomainsRoot,
     });
+  }
+
+  const recognizedFiles = new Set<string>();
+  for (const manifestPath of manifestPaths) {
+    const domainPath = path.posix.dirname(manifestPath);
+    for (const filePath of allFiles.filter((file) => file.startsWith(`${domainPath}/`))) {
+      const relative = path.posix.relative(domainPath, filePath);
+      const parts = relative.split("/");
+      const section = parts[0];
+      if (
+        relative === "domain.yaml" ||
+        relative === "index.md" ||
+        (parts.length === 2 &&
+          sectionNames.includes(section as SectionName) &&
+          (parts[1] === ".keep" || parts[1]?.endsWith(".md")))
+      ) {
+        recognizedFiles.add(filePath);
+      }
+    }
+  }
+  for (const filePath of allFiles) {
+    if (!recognizedFiles.has(filePath)) {
+      issues.push({
+        severity: "error",
+        code: "unexpected_source_file",
+        message: "File is outside the governed domain structure",
+        path: filePath,
+      });
+    }
+    try {
+      const file = await readSource(filePath);
+      sourceRefOrCommit =
+        sourceRefOrCommit === "unknown" ? file.metadata.sourceRefOrCommit : sourceRefOrCommit;
+      textFiles.push({ path: filePath, content: file.content });
+    } catch (error) {
+      issues.push(toLoadIssue(error, filePath, "source_read_error"));
+    }
   }
 
   for (const manifestPath of manifestPaths) {
@@ -64,7 +117,7 @@ export async function loadBundle(source: KnowledgeSource, domainsRoot = "domains
     const folderId = path.posix.basename(domainPath);
     const domainFiles = allFiles.filter((file) => file.startsWith(`${domainPath}/`)).sort();
     try {
-      const manifestFile = await source.getFile(manifestPath);
+      const manifestFile = await readSource(manifestPath);
       sourceRefOrCommit = manifestFile.metadata.sourceRefOrCommit;
       const manifest = domainManifestSchema.parse(parseYaml(manifestFile.content));
       if (manifest.id !== folderId) {
@@ -77,20 +130,26 @@ export async function loadBundle(source: KnowledgeSource, domainsRoot = "domains
       }
 
       const overviewPath = `${domainPath}/index.md`;
-      const overviewFile = await source.getFile(overviewPath);
+      const overviewFile = await readSource(overviewPath);
       const pages: LoadedPage[] = [];
-      for (const filePath of domainFiles.filter((file) => file.endsWith(".md") && file !== overviewPath)) {
+      for (const filePath of domainFiles.filter((file) => {
+        const relative = path.posix.relative(domainPath, file);
+        const parts = relative.split("/");
+        return (
+          parts.length === 2 &&
+          sectionNames.includes(parts[0] as SectionName) &&
+          file.endsWith(".md")
+        );
+      })) {
         const relative = path.posix.relative(domainPath, filePath);
         const section = relative.split("/")[0];
-        if (!sectionNames.includes(section as SectionName)) {
-          continue;
-        }
         try {
-          const file = await source.getFile(filePath);
+          const file = await readSource(filePath);
           const parsed = parseFrontmatter(file.content, filePath);
           const metadata = pageFrontmatterSchema.parse(parsed.frontmatter);
           pages.push({
             domainId: manifest.id,
+            domainPath,
             section: section as SectionName,
             path: filePath,
             metadata,
@@ -116,7 +175,7 @@ export async function loadBundle(source: KnowledgeSource, domainsRoot = "domains
     }
   }
 
-  return { domains, allFiles, issues, sourceRefOrCommit };
+  return { domains, allFiles, textFiles, issues, sourceRefOrCommit };
 }
 
 function toLoadIssue(error: unknown, filePath: string, code: string): ValidationIssue {

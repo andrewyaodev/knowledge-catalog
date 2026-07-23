@@ -78,7 +78,14 @@ describe("freshness work item queue", () => {
       "[BI Knowledge Review] Customer Support",
     );
     expect(JSON.stringify(createBody)).toContain("support.concept.active-case");
+    const identityTag = String(
+      createBody.find((operation) => operation.path === "/fields/System.Tags")?.value,
+    ).match(/bi-knowledge-domain:[a-f0-9]{64}/)?.[0];
+    expect(identityTag).toBeTruthy();
     expect(JSON.stringify(createBody)).not.toContain("subscriptions.concept.active");
+    const query = JSON.parse(String(requests[0]?.init?.body)) as { query: string };
+    expect(query.query).toContain(`[System.Tags] CONTAINS '${identityTag}'`);
+    expect(query.query).toContain("'Closed', 'Done', 'Removed'");
   });
 
   test("updates an existing domain review item instead of duplicating it", async () => {

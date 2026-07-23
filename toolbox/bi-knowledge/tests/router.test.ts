@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { buildCatalog } from "../src/catalog.js";
 import type { CatalogBuild } from "../src/contracts.js";
-import { JsonlGapStore } from "../src/gap-store.js";
+import { JsonlGapStore, type GapStore } from "../src/gap-store.js";
 import { loadBundle } from "../src/loader.js";
 import { DomainRouter } from "../src/router.js";
 import { LocalKnowledgeSource } from "../src/source.js";
@@ -26,6 +26,8 @@ describe("domain selection gate", () => {
   test("resolves exact IDs and synonyms before loading content", async () => {
     const router = new DomainRouter(await createCatalog());
     expect(router.resolveDomain("support").status).toBe("resolved");
+    expect(router.resolveDomain("port").status).toBe("no_match");
+    expect(router.resolveDomain("business").status).toBe("no_match");
     expect(router.getDomainOverview("customer-support").domain.id).toBe("customer-support");
     expect(() => router.getDomainOverview("unknown")).toThrow("No domain matched");
   });
@@ -61,16 +63,38 @@ describe("bounded domain retrieval", () => {
 
   test("loads requested headings under the token budget and hides reference bodies", async () => {
     const catalog = await createCatalog();
-    const router = new DomainRouter(catalog, undefined, { tokenBudget: 20 });
+    const activeCase = catalog.domains[0]!.pages.find(
+      (page) => page.metadata.knowledge_id === "support.concept.active-case",
+    )!;
+    activeCase.chunks.push({
+      id: "oversized",
+      heading: "Oversized evidence",
+      level: 2,
+      text: "x".repeat(5_000),
+      ordinal: activeCase.chunks.length,
+    });
+    const router = new DomainRouter(catalog, undefined, { tokenBudget: 500 });
     const concept = router.getConcept("customer-support", "support.concept.active-case");
     const reference = router.getConcept("customer-support", "source:support-policy");
 
     expect(concept.truncated).toBe(true);
     expect(concept.chunks.length).toBeLessThan(
-      catalog.domains[0]!.pages.find((page) => page.metadata.knowledge_id === "support.concept.active-case")!
-        .chunks.length,
+      activeCase.chunks.length,
     );
+    expect(JSON.stringify(concept).length).toBeLessThanOrEqual(2_000);
     expect(reference.chunks).toEqual([]);
+  });
+
+  test("bounds overview retrieval and returns guided paths and freshness counts", async () => {
+    const catalog = await createCatalog();
+    catalog.domains[0]!.overview += `\n\n${"x".repeat(5_000)}`;
+    const router = new DomainRouter(catalog, undefined, { tokenBudget: 500 });
+    const result = router.getDomainOverview("customer-support");
+
+    expect(result.truncated).toBe(true);
+    expect(result.guidedPaths).toHaveLength(2);
+    expect(result.domain.freshnessCounts.current).toBeGreaterThan(0);
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(2_000);
   });
 
   test("traverses only declared related knowledge by default", async () => {
@@ -78,7 +102,9 @@ describe("bounded domain retrieval", () => {
     const related = router.getRelated("customer-support", "support.concept.active-case");
     const withReferences = router.getRelated("customer-support", "support.concept.active-case", true);
 
-    expect(related.map((item) => item.knowledgeId)).toContain("support.rule.exclude-trials");
+    expect(related.map((item) => item.knowledgeId)).toContain(
+      "support.rule.exclude-evaluation-tenants",
+    );
     expect(related.some((item) => item.type === "source-reference")).toBe(false);
     expect(withReferences.map((item) => item.knowledgeId)).toContain("source:support-policy");
   });
@@ -116,5 +142,25 @@ describe("append-only gap store", () => {
     expect(gaps).toHaveLength(2);
     expect(gaps[0]?.gapId).toBeTruthy();
     expect(JSON.stringify(gaps)).not.toContain("resultSet");
+  });
+
+  test("returns the complete signal when persistence fails", async () => {
+    const failingStore: GapStore = {
+      async append(): Promise<void> {
+        throw new Error("storage unavailable");
+      },
+    };
+    const router = new DomainRouter(await createCatalog(), failingStore);
+    const result = await router.reportGap({
+      domainId: "customer-support",
+      query: "How are escalations classified?",
+      reason: "no_knowledge_match",
+      searchedSections: ["rules"],
+      candidateKnowledgeIds: [],
+    });
+
+    expect(result.persisted).toBe(false);
+    expect(result.signal.query).toContain("escalations");
+    expect(result.persisted ? "" : result.error).toContain("storage unavailable");
   });
 });

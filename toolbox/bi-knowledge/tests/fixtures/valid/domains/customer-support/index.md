@@ -2,6 +2,11 @@
 
 Customer Support resolves customer issues across assisted and automated channels.
 
+## Guided Investigation Paths
+
+- Start with Active case to interpret the population, then inspect Trial exclusion.
+- Start with Case lifecycle to trace case status changes and relevant policy events.
+
 ## Key Concepts
 
 - [Active case](concepts/active-case.md)

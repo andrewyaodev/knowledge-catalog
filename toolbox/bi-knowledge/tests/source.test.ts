@@ -106,6 +106,26 @@ describe("Azure DevOps source", () => {
     expect(file.metadata.contentHash).toBe(sha256("content"));
   });
 
+  test("normalizes leading-slash paths returned by the Items API", async () => {
+    const source = new AzureDevOpsKnowledgeSource(
+      config,
+      async () =>
+        Response.json({
+          value: [
+            {
+              path: "/domains/customer-support/domain.yaml",
+              gitObjectType: "blob",
+            },
+          ],
+        }),
+      async () => "token",
+    );
+
+    expect(await source.listFiles("domains")).toEqual([
+      "domains/customer-support/domain.yaml",
+    ]);
+  });
+
   test("classifies failures without returning a fallback", async () => {
     const source = new AzureDevOpsKnowledgeSource(
       config,

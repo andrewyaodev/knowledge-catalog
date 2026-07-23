@@ -42,6 +42,12 @@ describe("generated projections", () => {
     expect(concept.startsWith("---")).toBe(false);
     expect(concept).toContain("Freshness: **stale**");
     expect(concept).toContain("**Path:** Business Domains / Customer Support / Key Concepts");
+    const overview = await readFile(
+      path.join(first.wikiRoot, "Business-Domains", "customer-support", "Overview.md"),
+      "utf8",
+    );
+    expect(overview).toContain("(Key-Concepts/active-case.md)");
+    expect(overview).not.toContain("(concepts/active-case.md)");
 
     const references = await readFile(
       path.join(first.wikiRoot, "Business-Domains", "customer-support", "References.md"),
@@ -70,5 +76,24 @@ describe("generated projections", () => {
         path.join(parent, "blocked"),
       ),
     ).rejects.toThrow("Projection blocked");
+  });
+
+  test("rejects Wiki output path collisions", async () => {
+    const parent = await mkdtemp(path.join(os.tmpdir(), "bi-knowledge-"));
+    cleanup.push(parent);
+    const bundle = await loadBundle(new LocalKnowledgeSource(fixtureRoot));
+    const catalog = buildCatalog(bundle, new Date("2026-07-24T00:00:00Z"));
+    const original = catalog.domains[0]!.pages.find(
+      (page) => page.metadata.knowledge_id === "support.concept.active-case",
+    )!;
+    catalog.domains[0]!.pages.push({
+      ...original,
+      path: "domains/customer-support/concepts/duplicate/active-case.md",
+      metadata: { ...original.metadata, knowledge_id: "support.concept.duplicate-active-case" },
+    });
+
+    await expect(writeProjections(catalog, [], path.join(parent, "collision"))).rejects.toThrow(
+      "projection path collision",
+    );
   });
 });

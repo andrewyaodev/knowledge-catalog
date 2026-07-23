@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-import type { CatalogBuild, SectionName } from "./contracts.js";
+import { catalogBuildSchema, type CatalogBuild, type SectionName } from "./contracts.js";
 import { JsonlGapStore } from "./gap-store.js";
 import { DomainRouter } from "./router.js";
 
@@ -18,10 +18,7 @@ export const publicToolNames = [
 ] as const;
 
 export async function startMcpServer(catalogPath: string, gapStorePath: string): Promise<void> {
-  const catalog = JSON.parse(await readFile(catalogPath, "utf8")) as CatalogBuild;
-  if (catalog.schemaVersion !== "1.0") {
-    throw new Error(`Unsupported catalog schema version: ${String(catalog.schemaVersion)}`);
-  }
+  const catalog = catalogBuildSchema.parse(JSON.parse(await readFile(catalogPath, "utf8")));
   const router = new DomainRouter(catalog, new JsonlGapStore(gapStorePath));
   const server = new McpServer({ name: "coe-bi-knowledge", version: "0.1.0" });
   registerTools(server, router, catalog);

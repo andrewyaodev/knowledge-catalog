@@ -18,7 +18,7 @@ import type { KnowledgeSource } from "./contracts.js";
 import { loadBundle } from "./loader.js";
 import { startMcpServer } from "./mcp.js";
 import { writeProjections } from "./projections.js";
-import { LocalKnowledgeSource } from "./source.js";
+import { CachingKnowledgeSource, LocalKnowledgeSource } from "./source.js";
 import { validateBundle } from "./validator.js";
 
 interface SourceOptions {
@@ -86,6 +86,9 @@ export async function runCli(argv = process.argv): Promise<void> {
     .option("--project <name>", "Azure DevOps project")
     .option("--work-item-type <type>", "Work item type", { default: "Task" })
     .option("--area-path <path>", "Optional ADO area path")
+    .option("--terminal-state <state...>", "Completed work item states to exclude", {
+      default: ["Closed", "Done", "Removed"],
+    })
     .action(
       async (options: {
         report: string;
@@ -93,6 +96,7 @@ export async function runCli(argv = process.argv): Promise<void> {
         project?: string;
         workItemType: string;
         areaPath?: string;
+        terminalState?: string[];
       }) => {
         const organizationUrl = options.organizationUrl ?? process.env.SYSTEM_COLLECTIONURI;
         const project = options.project ?? process.env.SYSTEM_TEAMPROJECT;
@@ -100,12 +104,14 @@ export async function runCli(argv = process.argv): Promise<void> {
           throw new Error("freshness-queue requires organization URL and project");
         }
         const report = JSON.parse(await readFile(options.report, "utf8")) as FreshnessReport;
+        const pipelineToken = process.env.SYSTEM_ACCESSTOKEN?.trim();
         const client = new AzureDevOpsWorkItemClient({
           organizationUrl,
           project,
           workItemType: options.workItemType,
           areaPath: options.areaPath,
-        });
+          terminalStates: options.terminalState,
+        }, fetch, pipelineToken ? async () => pipelineToken : undefined);
         console.log(JSON.stringify(await client.syncFreshnessQueue(report), null, 2));
       },
     );
@@ -146,7 +152,7 @@ function createSource(options: SourceOptions): KnowledgeSource {
       ref: options.adoRef ?? "refs/heads/main",
       allowedPaths: options.adoAllow ?? ["domains/**"],
     };
-    return new AzureDevOpsKnowledgeSource(config);
+    return new CachingKnowledgeSource(new AzureDevOpsKnowledgeSource(config));
   }
   throw new Error("Configure either --source or all Azure DevOps source options");
 }

@@ -25,7 +25,7 @@ export const defaultSafetyConfig: SafetyConfig = {
     {
       id: "azure_devops_pat",
       description: "Azure DevOps personal access token",
-      pattern: /\b[a-z2-7]{52}\b/i,
+      pattern: /\b(?:[a-z0-9]{75}AZDO[a-z0-9]{5}|[a-z0-9]{52})\b/i,
     },
     {
       id: "client_secret",

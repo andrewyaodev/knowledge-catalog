@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   allowedTypesBySection,
+  catalogBuildSchema,
   domainManifestSchema,
   pageFrontmatterSchema,
 } from "../src/contracts.js";
@@ -17,6 +18,20 @@ describe("domain manifest contract", () => {
       reviewers: ["one"],
       review_interval_days: 180,
       summary: "Business meaning used by customer support reporting.",
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  test("rejects unknown manifest fields", () => {
+    const result = domainManifestSchema.safeParse({
+      id: "customer-support",
+      title: "Customer Support",
+      owner: "owner@example.com",
+      reviewers: ["one", "two"],
+      review_interval_days: 180,
+      summary: "Business meaning used by customer support reporting.",
+      synonym: ["misspelled-field"],
     });
 
     expect(result.success).toBe(false);
@@ -57,6 +72,20 @@ describe("page frontmatter contract", () => {
     expect(allowedTypesBySection.rules).toContain("decision");
     expect(allowedTypesBySection.concepts).not.toContain("decision");
   });
+
+  test("rejects impossible dates and misspelled lifecycle fields", () => {
+    const result = pageFrontmatterSchema.safeParse({
+      type: "business-rule",
+      title: "Trial tenants are excluded",
+      description: "Explains how trial tenants affect active counts.",
+      knowledge_id: "support.rule.exclude-trials",
+      owner: "owner@example.com",
+      last_reviewed: "2026-02-30",
+      superceded_by: "support.rule.current",
+    });
+
+    expect(result.success).toBe(false);
+  });
 });
 
 describe("frontmatter parser", () => {
@@ -87,4 +116,23 @@ describe("safety contract", () => {
       expect(issues.map((issue) => issue.code)).toContain(`unsafe_${pattern.id}`);
     });
   }
+
+  test("blocks the current 84-character Azure DevOps PAT format", () => {
+    const modernPat = `${"a".repeat(75)}AZDO${"b".repeat(5)}`;
+    expect(scanUnsafeContent(modernPat, "unsafe.md").map((issue) => issue.code)).toContain(
+      "unsafe_azure_devops_pat",
+    );
+  });
+});
+
+test("catalog schema rejects malformed runtime catalogs", () => {
+  expect(
+    catalogBuildSchema.safeParse({
+      schemaVersion: "1.0",
+      generatedAt: "not-a-date",
+      sourceRefOrCommit: "main",
+      domains: [],
+      issues: [],
+    }).success,
+  ).toBe(false);
 });

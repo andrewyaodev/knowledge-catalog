@@ -7,6 +7,7 @@ import type {
   GapSignal,
   HeadingChunk,
   SectionName,
+  FreshnessState,
 } from "./contracts.js";
 import type { GapStore } from "./gap-store.js";
 
@@ -23,6 +24,7 @@ export interface DomainSummary {
   synonyms: string[];
   owner: string;
   freshness: string;
+  freshnessCounts: Record<FreshnessState, number>;
 }
 
 export interface SearchHit {
@@ -35,6 +37,7 @@ export interface SearchHit {
   snippet: string;
   freshness: string;
   warning?: string;
+  supersededBy?: string;
 }
 
 export type DomainResolution =
@@ -81,15 +84,26 @@ export class DomainRouter {
     const queryTerms = tokenize(input);
     const scored = this.catalog.domains
       .map((domain) => {
-        const text = normalize(
-          [
+        const identityVocabulary = new Set(
+          tokenize(
+            [
             domain.manifest.id,
             domain.manifest.title,
-            domain.manifest.summary,
             ...domain.manifest.synonyms,
-          ].join(" "),
+            ].join(" "),
+          ),
         );
-        return { domain, score: queryTerms.filter((term) => text.includes(term)).length };
+        const summaryVocabulary = new Set(tokenize(domain.manifest.summary));
+        const identityMatches = queryTerms.filter((term) =>
+          identityVocabulary.has(term),
+        ).length;
+        const summaryMatches = queryTerms.filter((term) =>
+          summaryVocabulary.has(term),
+        ).length;
+        return {
+          domain,
+          score: identityMatches > 0 ? identityMatches * 2 + summaryMatches : 0,
+        };
       })
       .filter(({ score }) => score > 0)
       .sort((left, right) => right.score - left.score || left.domain.manifest.id.localeCompare(right.domain.manifest.id));
@@ -106,19 +120,73 @@ export class DomainRouter {
   public getDomainOverview(domainSelector: string): {
     domain: DomainSummary;
     overview: string;
+    guidedPaths: string[];
     guidedSections: Array<{ section: SectionName; pageCount: number }>;
     warning?: string;
+    truncated: boolean;
   } {
     const domain = this.requireDomain(domainSelector);
-    return {
-      domain: toDomainSummary(domain),
-      overview: domain.overview,
-      guidedSections: (["concepts", "processes", "rules", "events"] as const).map((section) => ({
+    const domainSummary = toDomainSummary(domain);
+    const allGuidedPaths = extractGuidedPaths(domain.overview);
+    const guidedSections = (["concepts", "processes", "rules", "events"] as const).map(
+      (section) => ({
         section,
         pageCount: domain.pages.filter((page) => page.section === section).length,
-      })),
-      warning: freshnessWarning(domain.freshness),
-    };
+      }),
+    );
+    const warning = freshnessWarning(domain.freshness);
+    const guidedPaths: string[] = [];
+    for (const guidedPath of allGuidedPaths) {
+      const candidate = [...guidedPaths, guidedPath];
+      if (
+        estimateTokens(
+          JSON.stringify({
+            domain: domainSummary,
+            guidedPaths: candidate,
+            guidedSections,
+            warning,
+            overview: "",
+            truncated: true,
+          }),
+        ) > this.tokenBudget
+      ) {
+        break;
+      }
+      guidedPaths.push(guidedPath);
+    }
+    const buildResponse = (overview: string, truncated: boolean) => ({
+      domain: domainSummary,
+      overview,
+      guidedPaths,
+      guidedSections,
+      warning,
+      truncated,
+    });
+    if (estimateTokens(JSON.stringify(buildResponse("", true))) >= this.tokenBudget) {
+      throw new Error("Domain overview metadata exceeds the configured token budget");
+    }
+    const guidedPathsTruncated = guidedPaths.length < allGuidedPaths.length;
+    const fullResponse = buildResponse(domain.overview, guidedPathsTruncated);
+    if (estimateTokens(JSON.stringify(fullResponse)) <= this.tokenBudget) {
+      return fullResponse;
+    }
+    let low = 0;
+    let high = domain.overview.length;
+    let boundedOverview = "...";
+    while (low <= high) {
+      const middle = Math.floor((low + high) / 2);
+      const candidate = `${domain.overview.slice(0, middle)}...`;
+      if (
+        estimateTokens(JSON.stringify(buildResponse(candidate, true))) <=
+        this.tokenBudget
+      ) {
+        boundedOverview = candidate;
+        low = middle + 1;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return buildResponse(boundedOverview, true);
   }
 
   public searchDomain(
@@ -156,7 +224,8 @@ export class DomainRouter {
         score,
         snippet: bestSnippet(page, terms),
         freshness: page.freshness,
-        warning: freshnessWarning(page.freshness),
+        warning: pageWarning(page),
+        supersededBy: page.metadata.superseded_by,
       }));
   }
 
@@ -179,12 +248,22 @@ export class DomainRouter {
       throw new Error(`Knowledge ID ${knowledgeId} does not exist in domain ${domain.manifest.id}`);
     }
     if (page.section === "references" && !includeSourceBody) {
+      assertMetadataFits(
+        {
+          metadata: page.metadata,
+          section: page.section,
+          freshness: page.freshness,
+          warning: pageWarning(page),
+          truncated: false,
+        },
+        this.tokenBudget,
+      );
       return {
         metadata: page.metadata,
         section: page.section,
         chunks: [],
         freshness: page.freshness,
-        warning: freshnessWarning(page.freshness),
+        warning: pageWarning(page),
         truncated: false,
       };
     }
@@ -194,13 +273,28 @@ export class DomainRouter {
           headings.some((heading) => normalize(chunk.heading) === normalize(heading)),
         )
       : page.chunks;
-    const { chunks, truncated } = fitChunks(requested, this.tokenBudget);
+    const responseMetadata = {
+      metadata: page.metadata,
+      section: page.section,
+      chunks: [],
+      freshness: page.freshness,
+      warning: pageWarning(page),
+      truncated: false,
+    };
+    const metadataTokens = estimateTokens(JSON.stringify(responseMetadata));
+    if (metadataTokens >= this.tokenBudget) {
+      throw new Error(`Knowledge metadata for ${knowledgeId} exceeds the configured token budget`);
+    }
+    const { chunks, truncated } = fitChunks(
+      requested,
+      this.tokenBudget - metadataTokens,
+    );
     return {
       metadata: page.metadata,
       section: page.section,
       chunks,
       freshness: page.freshness,
-      warning: freshnessWarning(page.freshness),
+      warning: pageWarning(page),
       truncated,
     };
   }
@@ -226,11 +320,20 @@ export class DomainRouter {
       ...page.metadata.related,
       ...(includeReferences ? page.metadata.sources : []),
     ]);
-    return this.catalog.domains
-      .flatMap((candidateDomain) =>
-        candidateDomain.pages.map((candidatePage) => ({ candidateDomain, candidatePage })),
-      )
-      .filter(({ candidatePage }) => requestedIds.has(candidatePage.metadata.knowledge_id))
+    const allPages = this.catalog.domains.flatMap((candidateDomain) =>
+      candidateDomain.pages.map((candidatePage) => ({ candidateDomain, candidatePage })),
+    );
+    const byId = new Map(
+      allPages.map((entry) => [entry.candidatePage.metadata.knowledge_id, entry]),
+    );
+    const resolvedIds = new Set(
+      [...requestedIds].map((requestedId) => {
+        const requested = byId.get(requestedId)?.candidatePage;
+        return requested?.metadata.superseded_by ?? requestedId;
+      }),
+    );
+    return allPages
+      .filter(({ candidatePage }) => resolvedIds.has(candidatePage.metadata.knowledge_id))
       .filter(({ candidatePage }) => includeReferences || candidatePage.section !== "references")
       .slice(0, this.maxRelated)
       .map(({ candidateDomain, candidatePage }) => ({
@@ -243,17 +346,30 @@ export class DomainRouter {
       }));
   }
 
-  public async reportGap(input: Omit<GapSignal, "gapId" | "recordedAt">): Promise<GapSignal> {
+  public async reportGap(
+    input: Omit<GapSignal, "gapId" | "recordedAt">,
+  ): Promise<
+    | { persisted: true; signal: GapSignal }
+    | { persisted: false; signal: GapSignal; error: string }
+  > {
     const signal: GapSignal = {
       ...input,
       gapId: randomUUID(),
       recordedAt: new Date().toISOString(),
     };
     if (!this.gapStore) {
-      throw new Error("Gap recording is not configured");
+      return { persisted: false, signal, error: "Gap recording is not configured" };
     }
-    await this.gapStore.append(signal);
-    return signal;
+    try {
+      await this.gapStore.append(signal);
+      return { persisted: true, signal };
+    } catch (error) {
+      return {
+        persisted: false,
+        signal,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
   }
 
   private requireDomain(selector: string): CatalogDomain {
@@ -310,7 +426,7 @@ function fitChunks(chunks: HeadingChunk[], tokenBudget: number): { chunks: Headi
   const selected: HeadingChunk[] = [];
   let tokens = 0;
   for (const chunk of chunks) {
-    const estimated = Math.max(1, Math.ceil((chunk.heading.length + chunk.text.length) / 4));
+    const estimated = estimateTokens(JSON.stringify(chunk)) + 1;
     if (tokens + estimated > tokenBudget) {
       return { chunks: selected, truncated: true };
     }
@@ -318,6 +434,27 @@ function fitChunks(chunks: HeadingChunk[], tokenBudget: number): { chunks: Headi
     tokens += estimated;
   }
   return { chunks: selected, truncated: false };
+}
+
+function estimateTokens(text: string): number {
+  return Math.max(1, Math.ceil(text.length / 4));
+}
+
+function assertMetadataFits(value: unknown, tokenBudget: number): void {
+  if (estimateTokens(JSON.stringify(value)) > tokenBudget) {
+    throw new Error("Knowledge metadata exceeds the configured token budget");
+  }
+}
+
+function extractGuidedPaths(overview: string): string[] {
+  const heading = /^##\s+Guided Investigation Paths\s*$/im.exec(overview);
+  if (!heading) {
+    return [];
+  }
+  const remainder = overview.slice((heading.index ?? 0) + heading[0].length);
+  const nextHeading = remainder.search(/^##\s+/m);
+  const section = nextHeading >= 0 ? remainder.slice(0, nextHeading) : remainder;
+  return [...section.matchAll(/^\s*[-*]\s+(.+?)\s*$/gm)].map((match) => match[1] ?? "");
 }
 
 function freshnessWarning(freshness: string): string | undefined {
@@ -330,7 +467,22 @@ function freshnessWarning(freshness: string): string | undefined {
   return undefined;
 }
 
+function pageWarning(page: CatalogPage): string | undefined {
+  if (page.metadata.superseded_by) {
+    return `This page is superseded by ${page.metadata.superseded_by}.`;
+  }
+  return freshnessWarning(page.freshness);
+}
+
 function toDomainSummary(domain: CatalogDomain): DomainSummary {
+  const freshnessCounts: Record<FreshnessState, number> = {
+    current: 0,
+    due_soon: 0,
+    stale: 0,
+  };
+  for (const page of domain.pages) {
+    freshnessCounts[page.freshness] += 1;
+  }
   return {
     id: domain.manifest.id,
     title: domain.manifest.title,
@@ -338,6 +490,7 @@ function toDomainSummary(domain: CatalogDomain): DomainSummary {
     synonyms: domain.manifest.synonyms,
     owner: domain.manifest.owner,
     freshness: domain.freshness,
+    freshnessCounts,
   };
 }
 

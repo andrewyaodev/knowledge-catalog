@@ -42,9 +42,12 @@ export function validateBundle(
     }
   }
 
+  for (const textFile of bundle.textFiles) {
+    issues.push(...scanUnsafeContent(textFile.content, textFile.path, safetyConfig));
+  }
+
   for (const domain of bundle.domains) {
     validateDomainShape(domain, issues);
-    issues.push(...scanUnsafeContent(domain.overview, `${domain.path}/index.md`, safetyConfig));
     validateInternalLinks(domain.overview, `${domain.path}/index.md`, paths, issues);
   }
 
@@ -90,7 +93,6 @@ export function validateBundle(
         ),
       );
     }
-    issues.push(...scanUnsafeContent(page.rawContent, page.path, safetyConfig));
     validateInternalLinks(page.body, page.path, paths, issues, page.metadata.knowledge_id);
     if (page.rawContent.length > 30_000) {
       issues.push(warning("oversized_page", "Page exceeds 30,000 characters", page.path, page.metadata.knowledge_id));
@@ -116,6 +118,7 @@ export function validateBundle(
       }
     }
   }
+  validateSupersessionCycles(pages, byId, issues);
 
   for (const domain of catalog.domains) {
     for (const page of domain.pages) {
@@ -144,6 +147,16 @@ function validateDomainShape(domain: LoadedDomain, issues: ValidationIssue[]): v
       issues.push(error("missing_overview_heading", `Domain overview is missing heading: ${heading}`, `${domain.path}/index.md`));
     }
   }
+  const guidedPaths = extractGuidedPaths(domain.overview);
+  if (guidedPaths.length < 2 || guidedPaths.length > 5) {
+    issues.push(
+      error(
+        "invalid_guided_paths",
+        "Domain overview must contain two to five list items under Guided Investigation Paths",
+        `${domain.path}/index.md`,
+      ),
+    );
+  }
   const duplicateTitles = new Map<string, string>();
   for (const page of domain.pages) {
     const normalized = page.metadata.title.trim().toLowerCase();
@@ -152,6 +165,48 @@ function validateDomainShape(domain: LoadedDomain, issues: ValidationIssue[]): v
       issues.push(warning("duplicate_title", `Title may duplicate ${existing}`, page.path, page.metadata.knowledge_id));
     } else {
       duplicateTitles.set(normalized, page.path);
+    }
+  }
+}
+
+function extractGuidedPaths(overview: string): string[] {
+  const heading = /^##\s+Guided Investigation Paths\s*$/im.exec(overview);
+  if (!heading) {
+    return [];
+  }
+  const remainder = overview.slice((heading.index ?? 0) + heading[0].length);
+  const nextHeading = remainder.search(/^##\s+/m);
+  const section = nextHeading >= 0 ? remainder.slice(0, nextHeading) : remainder;
+  return [...section.matchAll(/^\s*[-*]\s+(.+?)\s*$/gm)].map((match) => match[1] ?? "");
+}
+
+function validateSupersessionCycles(
+  pages: LoadedPage[],
+  byId: Map<string, LoadedPage>,
+  issues: ValidationIssue[],
+): void {
+  for (const page of pages) {
+    const visited = new Set<string>([page.metadata.knowledge_id]);
+    let current = page;
+    while (current.metadata.superseded_by) {
+      const nextId = current.metadata.superseded_by;
+      if (visited.has(nextId)) {
+        issues.push(
+          error(
+            "supersession_cycle",
+            `Supersession chain contains a cycle at ${nextId}`,
+            page.path,
+            page.metadata.knowledge_id,
+          ),
+        );
+        break;
+      }
+      visited.add(nextId);
+      const next = byId.get(nextId);
+      if (!next) {
+        break;
+      }
+      current = next;
     }
   }
 }
@@ -168,7 +223,13 @@ function validateInternalLinks(
     if (/^(?:https?:|mailto:|#)/i.test(target)) {
       continue;
     }
-    const withoutAnchor = decodeURIComponent(target.split("#", 1)[0] ?? "");
+    let withoutAnchor: string;
+    try {
+      withoutAnchor = decodeURIComponent(target.split("#", 1)[0] ?? "");
+    } catch {
+      issues.push(error("broken_internal_link", `Internal Markdown link is malformed: ${target}`, sourcePath, knowledgeId));
+      continue;
+    }
     const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(sourcePath), withoutAnchor));
     if (!knownPaths.has(resolved)) {
       issues.push(error("broken_internal_link", `Internal Markdown link does not resolve: ${target}`, sourcePath, knowledgeId));
@@ -177,8 +238,7 @@ function validateInternalLinks(
 }
 
 function normalizeAlias(page: LoadedPage, alias: string): string {
-  const domainRoot = page.path.split("/").slice(0, 2).join("/");
-  return path.posix.normalize(path.posix.join(domainRoot, alias));
+  return path.posix.normalize(path.posix.join(page.domainPath, alias));
 }
 
 function error(code: string, message: string, sourcePath?: string, knowledgeId?: string): ValidationIssue {

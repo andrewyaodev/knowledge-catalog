@@ -18,6 +18,8 @@ export interface AzureDevOpsSourceConfig {
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 export type AccessTokenProvider = () => Promise<string>;
 
+let azureCliTokenCache: { token: string; expiresAtMs: number } | undefined;
+
 export type AzureDevOpsFailureCode =
   | "authentication"
   | "permission"
@@ -53,6 +55,10 @@ export function classifyAzureDevOpsFailure(error: unknown): AzureDevOpsFailureCo
 }
 
 export async function getAzureCliAccessToken(): Promise<string> {
+  const now = Date.now();
+  if (azureCliTokenCache && azureCliTokenCache.expiresAtMs > now + 5 * 60_000) {
+    return azureCliTokenCache.token;
+  }
   const args = [
     "account",
     "get-access-token",
@@ -68,11 +74,22 @@ export async function getAzureCliAccessToken(): Promise<string> {
     windowsHide: true,
     maxBuffer: 1024 * 1024,
   });
-  const result = JSON.parse(stdout) as { accessToken?: unknown };
+  const result = JSON.parse(stdout) as {
+    accessToken?: unknown;
+    expires_on?: unknown;
+    expiresOn?: unknown;
+  };
   if (typeof result.accessToken !== "string" || result.accessToken.trim().length === 0) {
     throw new Error("Azure CLI returned an empty Azure DevOps access token");
   }
-  return result.accessToken.trim();
+  const expiresAtMs =
+    typeof result.expires_on === "number"
+      ? result.expires_on * 1000
+      : typeof result.expiresOn === "string" && Number.isFinite(Date.parse(result.expiresOn))
+        ? Date.parse(result.expiresOn)
+        : now + 30 * 60_000;
+  azureCliTokenCache = { token: result.accessToken.trim(), expiresAtMs };
+  return azureCliTokenCache.token;
 }
 
 export class AzureDevOpsKnowledgeSource implements KnowledgeSource {
@@ -121,7 +138,11 @@ export class AzureDevOpsKnowledgeSource implements KnowledgeSource {
     }
     return result.value
       .filter((item) => item.gitObjectType === "blob" || item.isFolder === false)
-      .map((item) => (typeof item.path === "string" ? normalizeRelativePath(item.path) : ""))
+      .map((item) =>
+        typeof item.path === "string"
+          ? normalizeRelativePath(item.path.replace(/^\/+/, ""))
+          : "",
+      )
       .filter(Boolean)
       .sort();
   }
