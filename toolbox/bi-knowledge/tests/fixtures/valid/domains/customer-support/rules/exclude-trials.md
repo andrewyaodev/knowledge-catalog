@@ -10,6 +10,7 @@ related:
   - support.concept.active-case
 sources:
   - source:support-policy
+superseded_by: support.rule.exclude-evaluation-tenants
 ---
 # Trial exclusion
 
