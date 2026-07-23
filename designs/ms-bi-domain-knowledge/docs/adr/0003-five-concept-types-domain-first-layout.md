@@ -1,6 +1,6 @@
 # 0003 — Five concept types, domain-first directory layout
 
-**Status:** accepted
+**Status:** superseded for target state by ADR 0008; retained as the MVP decision
 
 The bundle uses exactly **five** OKF `type` values, each defined by the question
 it answers:

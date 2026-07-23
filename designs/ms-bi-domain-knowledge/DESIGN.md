@@ -1,5 +1,12 @@
 # COE BI Domain Knowledge Solution — LLM Wiki Design
 
+> **Target-state notice (2026-07-23):** This document records the original MVP
+> design. The architecture evaluation found that its manual routing, flat domain
+> layout, as-is Wiki, and manual freshness process do not scale to 10–20 domains
+> and thousands of pages. The approved target design is
+> [`docs/superpowers/specs/2026-07-23-governed-bi-domain-knowledge-design.md`](../../docs/superpowers/specs/2026-07-23-governed-bi-domain-knowledge-design.md).
+> See [EVALUATION.md](EVALUATION.md) and ADRs 0008–0010.
+
 A solution for a **Microsoft Center of Excellence (COE) Business Intelligence
 (BI) team** to capture, maintain, and retrieve the **tribal / process knowledge**
 that explains the business concepts, flows, decisions, runbooks, and gotchas that
@@ -389,3 +396,6 @@ Intentionally **out of v1** to keep owned automation at zero:
 | [0005](docs/adr/0005-trust-merged-pr-freshness-last-reviewed.md) | Trust = merged PR; freshness = `last_reviewed`; no automation in v1 |
 | [0006](docs/adr/0006-copilot-operating-manual-two-files.md) | Operating Manual: canonical `copilot-instructions.md` + `AGENTS.md` pointer |
 | [0007](docs/adr/0007-raw-sources-as-citation-not-verbatim.md) | Raw Sources as citation (link + excerpt), not verbatim |
+| [0008](docs/adr/0008-standard-domain-template.md) | Standard domain template with section-to-type mapping |
+| [0009](docs/adr/0009-generated-projections-domain-router.md) | Generated Wiki/retrieval projections and domain-aware MCP routing |
+| [0010](docs/adr/0010-enforced-trust-automated-freshness.md) | Enforced domain review and automated freshness queue |

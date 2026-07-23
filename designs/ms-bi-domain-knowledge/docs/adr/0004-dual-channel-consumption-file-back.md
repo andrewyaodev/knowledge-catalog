@@ -1,6 +1,6 @@
 # 0004 — Dual-channel consumption over one source, query-driven file-back
 
-**Status:** accepted
+**Status:** superseded for target state by ADR 0009; retained as the MVP decision
 
 Business Domain Knowledge is consumed through **two channels reading one source
 of truth** (the OKF markdown):

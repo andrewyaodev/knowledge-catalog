@@ -1,6 +1,6 @@
 # 0005 — Trust = merged PR; freshness = `last_reviewed`, no automation in v1
 
-**Status:** accepted
+**Status:** superseded for target state by ADR 0010; retained as the MVP decision
 
 The trust and freshness model for pages:
 
