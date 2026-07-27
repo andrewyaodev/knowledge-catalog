@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, symlinkSync } from "node:fs";
-import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -33,6 +33,11 @@ const VER_B = "source-version:55555555-5555-4555-8555-555555555555";
 function idSuffix(prefixedId: string): string {
   const separatorIndex = prefixedId.indexOf(":");
   return separatorIndex === -1 ? prefixedId : prefixedId.slice(separatorIndex + 1);
+}
+
+/** Escapes regex metacharacters so a literal field label (e.g. `page.tags[0]`) can be used inside a `RegExp`. */
+function escapeRegExp(literal: string): string {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 async function withTempRoot<T>(run: (root: string) => Promise<T>): Promise<T> {
@@ -688,70 +693,125 @@ describe("promotion proposal — I3 accepted snapshot evidence", () => {
 
 describe("promotion proposal — I4 unsafe content scanning", () => {
   const UNSAFE = "password: verysecretvalue1";
+  /** A syntactically valid HTTPS URL that also embeds a secret the scanner detects, for URL-shaped fields. */
+  const UNSAFE_URL = "https://example.com/docs?client_secret=verysecretvalue1extra";
 
-  const cases: Array<{ label: string; mutate: (input: PromotionProposalInput) => void }> = [
+  const cases: Array<{ label: string; context: string; mutate: (input: PromotionProposalInput) => void }> = [
     {
       label: "page.title",
+      context: "page.title",
       mutate: (input) => {
         (input.page as { title: string }).title = UNSAFE;
       },
     },
     {
       label: "page.description",
+      context: "page.description",
       mutate: (input) => {
         (input.page as { description: string }).description = UNSAFE;
       },
     },
     {
+      label: "page.owner",
+      context: "page.owner",
+      mutate: (input) => {
+        (input.page as { owner: string }).owner = UNSAFE;
+      },
+    },
+    {
       label: "page.aliases",
+      context: "page.aliases[0]",
       mutate: (input) => {
         (input.page as { aliases: string[] }).aliases = [UNSAFE];
       },
     },
     {
+      label: "page.tags",
+      context: "page.tags[0]",
+      mutate: (input) => {
+        (input.page as { tags: string[] }).tags = [UNSAFE];
+      },
+    },
+    {
+      label: "page.resource (when present)",
+      context: "page.resource",
+      mutate: (input) => {
+        (input.page as { resource?: string }).resource = UNSAFE_URL;
+      },
+    },
+    {
       label: "body",
+      context: "body",
       mutate: (input) => {
         input.body = `# Heading\n\n${UNSAFE}`;
       },
     },
     {
       label: "sourceReferences[].title",
+      context: "sourceReferences[0].title",
       mutate: (input) => {
         (input.sourceReferences[0] as { title: string }).title = UNSAFE;
       },
     },
     {
       label: "sourceReferences[].description",
+      context: "sourceReferences[0].description",
       mutate: (input) => {
         (input.sourceReferences[0] as { description: string }).description = UNSAFE;
       },
     },
     {
+      label: "sourceReferences[].owner",
+      context: "sourceReferences[0].owner",
+      mutate: (input) => {
+        (input.sourceReferences[0] as { owner: string }).owner = UNSAFE;
+      },
+    },
+    {
       label: "sourceReferences[].classification",
+      context: "sourceReferences[0].classification",
       mutate: (input) => {
         (input.sourceReferences[0] as { classification: string }).classification = UNSAFE;
       },
     },
     {
       label: "sourceReferences[].aliases",
+      context: "sourceReferences[0].aliases[0]",
       mutate: (input) => {
         (input.sourceReferences[0] as { aliases: string[] }).aliases = [UNSAFE];
       },
     },
     {
+      label: "sourceReferences[].tags",
+      context: "sourceReferences[0].tags[0]",
+      mutate: (input) => {
+        (input.sourceReferences[0] as { tags: string[] }).tags = [UNSAFE];
+      },
+    },
+    {
+      label: "sourceReferences[].source_url",
+      context: "sourceReferences[0].source_url",
+      mutate: (input) => {
+        (input.sourceReferences[0] as { source_url: string }).source_url = UNSAFE_URL;
+      },
+    },
+    {
       label: "evidence.warnings",
+      context: "evidence.warnings[0]",
       mutate: (input) => {
         input.evidence = baseEvidence({ warnings: [UNSAFE] });
       },
     },
     {
       label: "evidence.uncertainties",
+      context: "evidence.uncertainties[0]",
       mutate: (input) => {
         input.evidence = baseEvidence({ uncertainties: [UNSAFE] });
       },
     },
     {
       label: "evidence.duplicateDecisions[].evidence",
+      context: "evidence.duplicateDecisions[0].evidence[0]",
       mutate: (input) => {
         input.evidence = baseEvidence({
           duplicateDecisions: [
@@ -768,17 +828,30 @@ describe("promotion proposal — I4 unsafe content scanning", () => {
     },
   ];
 
-  for (const { label, mutate } of cases) {
-    test(`rejects unsafe content in ${label}`, async () => {
+  for (const { label, context, mutate } of cases) {
+    test(`rejects unsafe content in ${label}, with issue context pointing at the field`, async () => {
       await withTempRoot(async (root) => {
         const { input } = await setupBaseline(root);
         mutate(input);
 
         await expect(buildPromotionProposal(input)).rejects.toThrow(/unsafe/i);
+        await expect(buildPromotionProposal(input)).rejects.toThrow(new RegExp(escapeRegExp(context)));
         await assertMissing(path.join(root, "domains"));
       });
     });
   }
+
+  test("still enforces HTTPS scheme validation on source_url independently of unsafe-content scanning", async () => {
+    await withTempRoot(async (root) => {
+      const { input } = await setupBaseline(root);
+      (input.sourceReferences[0] as { source_url: string }).source_url = "http://insecure.example.com/doc";
+
+      // The scheme check must still fire first/independently, not be
+      // subsumed or bypassed by the newly added source_url content scan.
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/https/i);
+      await assertMissing(path.join(root, "domains"));
+    });
+  });
 });
 
 describe("promotion proposal — M1 failure-safe rollback", () => {
@@ -850,6 +923,102 @@ describe("promotion proposal — M1 failure-safe rollback", () => {
         "escalation-flow.md",
       );
       await assertMissing(path.resolve(secondPagePath));
+    });
+  });
+});
+
+describe("promotion proposal — atomic-write temp file cleanup", () => {
+  function failingRenameIo(markerSubstring: string): Partial<PromotionProposalIO> {
+    return {
+      async rename(oldPath, newPath) {
+        if (newPath.includes(markerSubstring)) {
+          throw new Error("Injected rename failure for temp-file cleanup test");
+        }
+        await rename(oldPath, newPath);
+      },
+    };
+  }
+
+  function failingReopenReadFileIo(markerSubstring: string): Partial<PromotionProposalIO> {
+    return {
+      async readFile(sourcePath, encoding) {
+        if (sourcePath.includes(markerSubstring)) {
+          // Simulate a corrupted/mismatched reopen: return content that will
+          // never equal what was just written, forcing the post-rename
+          // verify check inside writeAtomicallyAndVerify to throw.
+          return "corrupted content that will never match";
+        }
+        return readFile(sourcePath, encoding);
+      },
+    };
+  }
+
+  test("removes the temp file when rename fails, without touching an existing/reused shared reference", async () => {
+    await withTempRoot(async (root) => {
+      const { registry, input: firstInput } = await setupBaseline(root);
+      const firstResult = await buildPromotionProposal(firstInput);
+      const originalReferenceContent = await readFile(firstResult.referencePaths[0]!, "utf8");
+
+      const secondInput = baseInput(root, registry, {
+        page: basePage({
+          knowledge_id: "support.process.escalation-flow",
+          type: "business-process",
+        }),
+        section: "processes",
+      });
+
+      await expect(
+        buildPromotionProposal(secondInput, failingRenameIo("escalation-flow.md")),
+      ).rejects.toThrow(/injected rename failure/i);
+
+      const sectionDir = path.resolve(path.dirname(firstResult.proposedPath), "..", "processes");
+      let entries: string[] = [];
+      try {
+        entries = await readdir(sectionDir);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          throw error;
+        }
+      }
+      expect(entries.some((entry) => entry.endsWith(".tmp"))).toBe(false);
+      expect(entries.some((entry) => entry === "escalation-flow.md")).toBe(false);
+
+      // The shared reference from the first, successful call must be untouched.
+      await assertExists(firstResult.referencePaths[0]!);
+      expect(await readFile(firstResult.referencePaths[0]!, "utf8")).toBe(originalReferenceContent);
+      await assertMissing(path.join(root, "domains"));
+    });
+  });
+
+  test("removes the temp file when the post-rename reopen/verify check fails", async () => {
+    await withTempRoot(async (root) => {
+      const { input } = await setupBaseline(root);
+
+      await expect(
+        buildPromotionProposal(input, failingReopenReadFileIo("escalated-case.md")),
+      ).rejects.toThrow(/does not match/i);
+
+      const proposedPagesRoot = path.join(
+        root,
+        "ingest",
+        "batches",
+        idSuffix(INGEST_ID),
+        "promotion",
+        "proposed-pages",
+        "domains",
+        DOMAIN_ID,
+      );
+      const sectionDir = path.join(proposedPagesRoot, "concepts");
+      let entries: string[] = [];
+      try {
+        entries = await readdir(sectionDir);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          throw error;
+        }
+      }
+      expect(entries.some((entry) => entry.endsWith(".tmp"))).toBe(false);
+      await assertMissing(path.join(root, "domains"));
     });
   });
 });

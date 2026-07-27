@@ -350,14 +350,26 @@ async function writeAtomicallyAndVerify(
   await io.mkdir(directory);
   const tempPath = path.join(directory, `.${path.basename(destinationPath)}-${randomUUID()}.tmp`);
 
-  await io.writeFile(tempPath, content, "utf8");
-  await io.rename(tempPath, destinationPath);
+  try {
+    await io.writeFile(tempPath, content, "utf8");
+    await io.rename(tempPath, destinationPath);
 
-  const reopened = await io.readFile(destinationPath, "utf8");
-  if (reopened !== content) {
-    throw new Error(
-      `Reopened proposal file at ${destinationPath} does not match the content that was written`,
-    );
+    const reopened = await io.readFile(destinationPath, "utf8");
+    if (reopened !== content) {
+      throw new Error(
+        `Reopened proposal file at ${destinationPath} does not match the content that was written`,
+      );
+    }
+  } catch (error) {
+    // Best-effort cleanup: the temp file may or may not exist depending on
+    // which step failed (e.g. it is already gone once rename succeeds), and
+    // surfacing the original error takes priority over a cleanup failure.
+    try {
+      await io.rm(tempPath);
+    } catch {
+      // ignore
+    }
+    throw error;
   }
 }
 
@@ -592,13 +604,19 @@ export async function buildPromotionProposal(
   const unsafeIssues = [
     ...scanField(page.title, "page.title"),
     ...scanField(page.description, "page.description"),
+    ...scanField(page.owner, "page.owner"),
     ...scanEach(page.aliases, "page.aliases"),
+    ...scanEach(page.tags, "page.tags"),
+    ...(page.resource !== undefined ? scanField(page.resource, "page.resource") : []),
     ...scanField(input.body, "body"),
     ...parsedReferences.flatMap((reference, index) => [
       ...scanField(reference.title, `sourceReferences[${index}].title`),
       ...scanField(reference.description, `sourceReferences[${index}].description`),
+      ...scanField(reference.owner, `sourceReferences[${index}].owner`),
       ...scanField(reference.classification, `sourceReferences[${index}].classification`),
       ...scanEach(reference.aliases, `sourceReferences[${index}].aliases`),
+      ...scanEach(reference.tags, `sourceReferences[${index}].tags`),
+      ...scanField(reference.source_url, `sourceReferences[${index}].source_url`),
     ]),
     ...scanEach(input.evidence.warnings, "evidence.warnings"),
     ...scanEach(input.evidence.uncertainties, "evidence.uncertainties"),
@@ -609,7 +627,7 @@ export async function buildPromotionProposal(
   if (unsafeIssues.length > 0) {
     throw new Error(
       `Refusing to write a promotion proposal containing unsafe content: ${unsafeIssues
-        .map((issue) => issue.code)
+        .map((issue) => `${issue.path} (${issue.code})`)
         .join(", ")}`,
     );
   }
