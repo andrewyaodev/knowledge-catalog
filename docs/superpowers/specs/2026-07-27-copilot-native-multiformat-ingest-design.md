@@ -1,7 +1,9 @@
 # Copilot-Native Multi-Format Knowledge Ingest Design
 
-**Status:** Approved design  
-**Date:** 2026-07-27  
+**Status:** Approved design
+
+**Date:** 2026-07-27
+
 **Extends:** [Governed BI Domain Knowledge Design](2026-07-23-governed-bi-domain-knowledge-design.md)
 
 ## 1. Summary
