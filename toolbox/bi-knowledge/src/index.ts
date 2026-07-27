@@ -5,6 +5,7 @@ export * from "./contracts.js";
 export * from "./ingest/ado-provider.js";
 export * from "./ingest/batch.js";
 export * from "./ingest/contracts.js";
+export * from "./ingest/conversion.js";
 export * from "./ingest/fingerprints.js";
 export * from "./ingest/providers.js";
 export * from "./ingest/registry.js";
