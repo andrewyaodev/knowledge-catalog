@@ -1,8 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
-import { once } from "node:events";
-import { finished } from "node:stream/promises";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 import {
@@ -11,129 +7,40 @@ import {
   type AccessTokenProvider,
   type FetchLike,
 } from "../ado-source.js";
+import { normalizeRelativePath } from "../source.js";
 import type { SourceLocator } from "./contracts.js";
-import {
-  ProviderStageError,
-  type ProviderPolicy,
-  type SourceProvider,
-  type StagedSource,
-} from "./providers.js";
-import { verifySupportedSignature, type SupportedMimeType } from "./signatures.js";
+import { ProviderStageError, stageBytesToFile, verifyOrRetain } from "./provider-stream.js";
+import type { ProviderPolicy, SourceProvider, StagedSource } from "./providers.js";
 
 const ADO_INGEST_PREFIX = "ado_ingest";
-const GIT_OBJECT_ID_PATTERN = /^[0-9a-f]{40}$/i;
 
 export type AzureDevOpsSourceLocator = Extract<
   SourceLocator,
   { kind: "azure_devops_git" | "azure_devops_wiki" }
 >;
 
-interface StreamResult {
-  bytesWritten: number;
-  sha256: string;
+/**
+ * Identifies a single Azure DevOps repository (Git or wiki-backed) that is
+ * permitted for ingestion, together with the path prefixes within it that
+ * may be fetched. An entry with an `allowedPaths` value ending in `/**`
+ * allow-lists an entire subtree; any other value must match exactly -- the
+ * same convention `ado-source.ts` uses.
+ */
+export interface AzureDevOpsRepositoryAllowlistEntry {
+  readonly organization: string;
+  readonly project: string;
+  readonly repository: string;
+  readonly allowedPaths: readonly string[];
 }
 
 /**
- * Races `promise` against `signal`'s `"abort"` event, rejecting immediately
- * once the signal fires even if `promise` itself never settles. See the
- * matching helper in `providers.ts` for the full rationale; this copy keeps
- * the ADO provider self-contained without modifying the Task 3 staging
- * boundary.
+ * Extends the shared provider policy with the Azure DevOps repository/path
+ * allowlist. `allowedRepositories` is checked in full -- organization,
+ * project, repository, and normalized path -- before any token is acquired
+ * or request issued.
  */
-function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) {
-    return Promise.reject(signal.reason ?? new Error("Aborted"));
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(signal.reason ?? new Error("Aborted"));
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
-      (result) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(result);
-      },
-      (error: unknown) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
-}
-
-function nextOrAbort<T>(iterator: AsyncIterator<T>, signal: AbortSignal): Promise<IteratorResult<T>> {
-  return raceAbort(iterator.next(), signal);
-}
-
-/**
- * Streams `source` to `destinationPath`, hashing bytes as they arrive and
- * failing closed the instant the running total exceeds `maxBytes`. On any
- * failure the partially-written destination file is removed so incomplete
- * downloads never linger on disk.
- */
-async function stageBytesToFile(
-  source: AsyncIterable<Uint8Array>,
-  destinationPath: string,
-  maxBytes: number,
-  signal: AbortSignal,
-): Promise<StreamResult> {
-  await mkdir(path.dirname(destinationPath), { recursive: true });
-  const hash = createHash("sha256");
-  const writeStream = createWriteStream(destinationPath);
-  let bytesWritten = 0;
-
-  try {
-    const iterator = source[Symbol.asyncIterator]();
-    for (;;) {
-      const { value, done } = await nextOrAbort(iterator, signal);
-      if (done) {
-        break;
-      }
-      const chunk = value;
-      bytesWritten += chunk.length;
-      if (bytesWritten > maxBytes) {
-        throw new Error(`Source exceeds the maximum allowed size of ${maxBytes} bytes`);
-      }
-      hash.update(chunk);
-      if (!writeStream.write(chunk)) {
-        await raceAbort(once(writeStream, "drain"), signal);
-      }
-    }
-    writeStream.end();
-    await finished(writeStream);
-  } catch (error) {
-    if (!writeStream.destroyed) {
-      writeStream.destroy();
-      await finished(writeStream).catch(() => undefined);
-    }
-    await rm(destinationPath, { force: true });
-    throw error;
-  }
-
-  return { bytesWritten, sha256: hash.digest("hex") };
-}
-
-/** Wraps a signature-verification failure as a retained-file stage error. */
-async function verifyOrRetain(stagedPath: string, extension: string): Promise<SupportedMimeType> {
-  try {
-    return await verifySupportedSignature(stagedPath, extension);
-  } catch (error) {
-    throw new ProviderStageError(error instanceof Error ? error.message : String(error), stagedPath);
-  }
-}
-
-/**
- * Extracts a git blob object ID from an ETag header when the header value is
- * a bare (optionally quoted/weak) 40-character SHA-1 hex string. Returns
- * `null` whenever the header is absent or does not look like an object ID so
- * callers never fabricate provenance that was not actually present.
- */
-function extractGitObjectId(response: Response): string | null {
-  const etag = response.headers.get("etag");
-  if (!etag) {
-    return null;
-  }
-  const stripped = etag.replace(/^W\//, "").replace(/^"|"$/g, "");
-  return GIT_OBJECT_ID_PATTERN.test(stripped) ? stripped.toLowerCase() : null;
+export interface AzureDevOpsIngestPolicy extends ProviderPolicy {
+  readonly allowedRepositories: readonly AzureDevOpsRepositoryAllowlistEntry[];
 }
 
 /**
@@ -145,7 +52,7 @@ function extractGitObjectId(response: Response): string | null {
  */
 export class AzureDevOpsIngestProvider implements SourceProvider<AzureDevOpsSourceLocator> {
   public constructor(
-    private readonly policy: ProviderPolicy,
+    private readonly policy: AzureDevOpsIngestPolicy,
     private readonly fetchImpl: FetchLike,
     private readonly tokenProvider: AccessTokenProvider = getAzureCliAccessToken,
   ) {}
@@ -162,8 +69,15 @@ export class AzureDevOpsIngestProvider implements SourceProvider<AzureDevOpsSour
       throw new Error(`Unable to determine a file extension for ${locator.path}`);
     }
 
-    const url = this.buildItemsUrl(locator);
+    // Allowlist enforcement runs before any token acquisition or network
+    // call -- a blocked repository or path must never cause authentication
+    // or a request to be attempted at all.
+    const normalizedPath = this.assertAllowed(locator);
+    const normalizedRef = locator.ref.replace(/^refs\/heads\//, "");
+
+    const url = this.buildItemsUrl(locator, normalizedPath, normalizedRef);
     const originalLocator = this.buildOriginalLocator(locator);
+    const canonicalLocator = this.buildCanonicalLocator(locator, normalizedPath, normalizedRef);
 
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -214,17 +128,27 @@ export class AzureDevOpsIngestProvider implements SourceProvider<AzureDevOpsSour
       return {
         locator,
         originalLocator,
-        canonicalLocator: url.toString(),
+        canonicalLocator,
         stagedPath,
         title: path.basename(locator.path),
         extension,
         mimeType,
         byteSize: bytesWritten,
         rawSha256: sha256,
-        providerItemId: response.headers.get("x-vss-e2eid"),
+        // Azure DevOps' Items API never returns a documented, authoritative
+        // item or git-object identifier in this repository's contract.
+        // `x-vss-e2eid` is a request correlation ID (for support/telemetry),
+        // not an object identity, and must never be treated as one. ETags
+        // are opaque cache validators, not necessarily git blob SHAs, so
+        // neither field is derived from response headers here -- both stay
+        // explicitly null, and the raw ETag is preserved separately below.
+        providerItemId: null,
         repository: locator.repository,
+        // Honestly reflects the ref that was requested; the Items API
+        // response used here does not resolve or return a specific commit,
+        // so this must never be presented as a resolved commit SHA.
         refOrCommit: locator.ref,
-        gitObjectId: extractGitObjectId(response),
+        gitObjectId: null,
         etag: response.headers.get("etag"),
         lastModified: response.headers.get("last-modified"),
         sourceDate: null,
@@ -241,23 +165,80 @@ export class AzureDevOpsIngestProvider implements SourceProvider<AzureDevOpsSour
     }
   }
 
-  private buildItemsUrl(locator: AzureDevOpsSourceLocator): URL {
+  /**
+   * Validates that `locator` names an allow-listed organization/project/
+   * repository and that its normalized path falls within that entry's
+   * allowed path prefixes, mirroring the convention in `ado-source.ts`.
+   * `normalizeRelativePath` rejects traversal, absolute, and drive-letter
+   * paths outright, so a malformed path fails closed before any allowlist
+   * comparison is even attempted. Runs before token acquisition or fetch.
+   */
+  private assertAllowed(locator: AzureDevOpsSourceLocator): string {
+    // `locator.path` always carries the leading "/" that Azure DevOps Items
+    // API paths use; strip it before normalizing so it is treated as
+    // relative (matching the `ado-source.ts` convention) rather than
+    // rejected as an absolute path.
+    const normalized = normalizeRelativePath(locator.path.replace(/^\/+/, ""));
+    const entry = this.policy.allowedRepositories.find(
+      (candidate) =>
+        candidate.organization === locator.organization &&
+        candidate.project === locator.project &&
+        candidate.repository === locator.repository,
+    );
+    if (!entry) {
+      throw new Error(
+        `Repository is not allow-listed: ${locator.organization}/${locator.project}/${locator.repository}`,
+      );
+    }
+
+    const allowed = entry.allowedPaths.some((pattern) => {
+      const normalizedPattern = normalizeRelativePath(pattern.replace(/\/\*\*$/, ""));
+      return pattern.endsWith("/**")
+        ? normalized === normalizedPattern || normalized.startsWith(`${normalizedPattern}/`)
+        : normalized === normalizedPattern;
+    });
+    if (!allowed) {
+      throw new Error(`Source path is not allow-listed: ${normalized}`);
+    }
+    return normalized;
+  }
+
+  private buildItemsUrl(
+    locator: AzureDevOpsSourceLocator,
+    normalizedPath: string,
+    normalizedRef: string,
+  ): URL {
     const organization = encodeURIComponent(locator.organization);
     const project = encodeURIComponent(locator.project);
     const repository = encodeURIComponent(locator.repository);
     const url = new URL(
       `https://dev.azure.com/${organization}/${project}/_apis/git/repositories/${repository}/items`,
     );
-    url.searchParams.set("path", locator.path);
+    url.searchParams.set("path", `/${normalizedPath}`);
     url.searchParams.set("download", "true");
     url.searchParams.set("includeContentMetadata", "true");
-    url.searchParams.set("versionDescriptor.version", locator.ref.replace(/^refs\/heads\//, ""));
+    url.searchParams.set("versionDescriptor.version", normalizedRef);
     url.searchParams.set("versionDescriptor.versionType", "branch");
     url.searchParams.set("api-version", "7.1");
     return url;
   }
 
+  /** An honest, unnormalized echo of exactly what was requested. */
   private buildOriginalLocator(locator: AzureDevOpsSourceLocator): string {
     return `${locator.kind}://${locator.organization}/${locator.project}/${locator.repository}${locator.path}@${locator.ref}`;
+  }
+
+  /**
+   * A stable provider identity derived only from normalized kind,
+   * organization, project, repository, path, and ref -- deliberately
+   * excluding `api-version`, `download`, and other Items API request
+   * mechanics so the identity does not change if those mechanics do.
+   */
+  private buildCanonicalLocator(
+    locator: AzureDevOpsSourceLocator,
+    normalizedPath: string,
+    normalizedRef: string,
+  ): string {
+    return `${locator.kind}://${locator.organization}/${locator.project}/${locator.repository}/${normalizedPath}@${normalizedRef}`;
   }
 }
