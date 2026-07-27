@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  MAX_BATCH_BYTES,
+  MAX_SOURCE_BYTES,
   ingestBatchSchema,
+  validateBatchBytes,
   sourceEnvelopeSchema,
   type SourceEnvelope,
 } from "../src/ingest/contracts.js";
@@ -11,7 +14,7 @@ const source = (index: number) => ({
 });
 
 describe("ingest contracts", () => {
-  test("accepts at most 20 sources and 2 GB", () => {
+  test("accepts at most 20 sources", () => {
     expect(
       ingestBatchSchema.parse({
         schema_version: "1.0",
@@ -29,6 +32,20 @@ describe("ingest contracts", () => {
         sources: Array.from({ length: 21 }, (_, index) => source(index)),
       }),
     ).toThrow();
+  });
+
+  test("validates batch byte totals at the exact 2 GB boundary", () => {
+    const eightMaxSources = Array.from({ length: 8 }, () => MAX_SOURCE_BYTES);
+    const exactTotal = MAX_BATCH_BYTES - MAX_SOURCE_BYTES * 8;
+
+    expect(() => validateBatchBytes([...eightMaxSources, exactTotal])).not.toThrow();
+    expect(() => validateBatchBytes([...eightMaxSources, exactTotal + 1])).toThrow();
+  });
+
+  test("rejects invalid byte sizes and oversize sources", () => {
+    expect(() => validateBatchBytes([-1])).toThrow();
+    expect(() => validateBatchBytes([1.5])).toThrow();
+    expect(() => validateBatchBytes([MAX_SOURCE_BYTES + 1])).toThrow();
   });
 
   test("requires unavailable metadata to be explicit null", () => {

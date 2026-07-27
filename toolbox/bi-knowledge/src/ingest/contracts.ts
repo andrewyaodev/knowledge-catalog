@@ -23,11 +23,31 @@ const uuidId = (prefix: string) =>
     .string()
     .regex(
       new RegExp(
-        `^${prefix}:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`,
+        `^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`,
       ),
     );
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 const nullableText = z.string().min(1).nullable();
+
+export function validateBatchBytes(byteSizes: readonly number[]): void {
+  let totalBytes = 0;
+
+  for (const size of byteSizes) {
+    if (!Number.isInteger(size) || size < 0) {
+      throw new Error("byte sizes must be non-negative integers");
+    }
+
+    if (size > MAX_SOURCE_BYTES) {
+      throw new Error("source exceeds maximum size");
+    }
+
+    if (size > MAX_BATCH_BYTES - totalBytes) {
+      throw new Error("batch exceeds maximum size");
+    }
+
+    totalBytes += size;
+  }
+}
 
 export const sourceLocatorSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("local"), path: z.string().min(1) }),
@@ -107,8 +127,8 @@ export const conversionSubmissionSchema = z.strictObject({
   session_id: nullableText,
   markdown_path: z.string().min(1),
   summary: z.string().min(20).max(1000),
-  warnings: z.array(z.string()).max(100),
-  uncertainties: z.array(z.string()).max(100),
+  warnings: z.array(z.string().min(1).max(1000)).max(100),
+  uncertainties: z.array(z.string().min(1).max(1000)).max(100),
   image_analysis: z
     .strictObject({
       visible_text: z.array(z.string()),
