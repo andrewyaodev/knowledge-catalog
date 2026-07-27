@@ -3,6 +3,7 @@ export * from "./ado-work-items.js";
 export * from "./catalog.js";
 export * from "./contracts.js";
 export * from "./ingest/ado-provider.js";
+export * from "./ingest/batch.js";
 export * from "./ingest/contracts.js";
 export * from "./ingest/fingerprints.js";
 export * from "./ingest/providers.js";

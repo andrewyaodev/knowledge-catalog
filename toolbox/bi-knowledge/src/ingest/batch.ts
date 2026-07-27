@@ -1,0 +1,490 @@
+import { randomUUID } from "node:crypto";
+import { access, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import { stringify as stringifyYaml } from "yaml";
+
+import {
+  MAX_BATCH_BYTES,
+  MAX_SOURCE_BYTES,
+  ingestBatchSchema,
+  sourceEnvelopeSchema,
+  type RegistryEvent,
+  type SourceLocator,
+  type SourceStatus,
+} from "./contracts.js";
+import { hashFile } from "./fingerprints.js";
+import {
+  LocalIngestProvider,
+  ProviderStageError,
+  type ProviderPolicy,
+  type SourceProvider,
+  type StagedSource,
+} from "./providers.js";
+import type { JsonlIngestRegistry } from "./registry.js";
+
+/**
+ * Legal append-only status transitions for a single source version. Every
+ * lifecycle-changing method on `IngestBatchCoordinator` appends exactly one
+ * durable registry event per call and refuses to append an event whose
+ * `from_status`/`to_status` pair is not listed here. The very first event of
+ * a source version is a special case handled separately: its `from_status`
+ * is `null` and the only legal `to_status` is `"discovered"`.
+ */
+const allowedTransitions: Readonly<Record<SourceStatus, readonly SourceStatus[]>> = {
+  discovered: ["fingerprinted", "failed"],
+  fingerprinted: ["already-ingested", "converting", "needs-review", "failed"],
+  "already-ingested": ["promotion-proposed", "deferred"],
+  converting: ["converted", "needs-review", "failed"],
+  converted: ["promotion-proposed", "deferred", "discarded"],
+  "needs-review": ["converting", "deferred", "discarded"],
+  failed: ["converting", "discarded"],
+  "promotion-proposed": ["promoted", "deferred", "discarded"],
+  promoted: [],
+  deferred: ["promotion-proposed", "discarded"],
+  discarded: [],
+};
+
+/**
+ * A minimal, self-contained report of which source versions a conversion
+ * pass actually produced output for. `markConversionDurable` requires the
+ * source version it is about to mark durable (and subsequently allowed to
+ * delete staged bytes for) to appear in this report -- it is not enough for
+ * an envelope to merely claim conversion happened.
+ */
+export interface ConversionReport {
+  readonly sourceVersionIds: readonly string[];
+}
+
+/**
+ * Describes one source that `prepare` staged and fingerprinted and that now
+ * needs an actual conversion pass (owned by a later task). `envelopePath` is
+ * a reserved, deterministic location for the eventual `SourceEnvelope` this
+ * conversion produces -- `prepare` never writes to it, because a
+ * schema-valid envelope cannot exist before conversion has actually run
+ * (`sourceEnvelopeSchema`'s `conversion` block requires fields such as
+ * `markdown_sha256` and `summary` that simply do not exist yet).
+ */
+export interface ConversionRequest {
+  ingestId: string;
+  sourceId: string;
+  sourceVersionId: string;
+  stagedPath: string;
+  envelopePath: string;
+  requestedFormat: string;
+}
+
+export interface PreparedBatch {
+  requests: ConversionRequest[];
+  reused: Array<{ sourceId: string; sourceVersionId: string }>;
+  failures: Array<{ locator: SourceLocator; message: string; retainedInputPath: string }>;
+}
+
+/** Maps each `SourceLocator["kind"]` this coordinator should recognize to the provider that stages it. */
+export type ProviderRegistry = ReadonlyMap<SourceLocator["kind"], SourceProvider>;
+
+/** Identifies the source version a lifecycle call applies to and the status it is currently in. */
+export interface TransitionInput {
+  sourceId: string;
+  sourceVersionId: string;
+  ingestId: string;
+  fromStatus: SourceStatus;
+}
+
+/**
+ * Coordinates a single ingest batch end-to-end: selects the provider for
+ * each source locator, enforces the Task 1 batch/file size ceilings,
+ * recognizes an exact prior ingestion idempotently via the durable
+ * registry's `findExact`, and only ever appends legal, durable lifecycle
+ * transitions.
+ *
+ * This coordinator never deletes an upstream source -- every provider only
+ * ever writes into the staging root passed to it. It also never deletes
+ * anything it stages on its own initiative: `prepare` retains every staged
+ * byte (including redundant duplicates of an already-ingested source and
+ * inputs that push a batch over its byte ceiling) so that all cleanup stays
+ * explicit, owned, and auditable through `markConversionDurable` and
+ * `discardStagedSource` alone.
+ */
+export class IngestBatchCoordinator {
+  public constructor(
+    private readonly root: string,
+    private readonly registry: JsonlIngestRegistry,
+    private readonly providers: ProviderRegistry,
+  ) {}
+
+  /** Convenience factory wiring only a `LocalIngestProvider`, bounded by the Task 1 per-source ceiling (`MAX_SOURCE_BYTES`). */
+  public static localOnly(root: string, registry: JsonlIngestRegistry): IngestBatchCoordinator {
+    const policy: ProviderPolicy = {
+      maxSourceBytes: MAX_SOURCE_BYTES,
+      allowedHttpHosts: [],
+      maxRedirects: 0,
+      requestTimeoutMs: 30_000,
+    };
+    return new IngestBatchCoordinator(
+      root,
+      registry,
+      new Map<SourceLocator["kind"], SourceProvider>([["local", new LocalIngestProvider(policy)]]),
+    );
+  }
+
+  /**
+   * Stages every source in `batchInput`, independently isolating failures so
+   * one bad file never blocks the rest of the batch. For each source:
+   * exact prior ingestions (matched by canonical locator + raw SHA-256 in
+   * the durable registry) are reported under `reused` without creating any
+   * new registry state; genuinely new or changed sources get a
+   * `discovered` then `fingerprinted` event pair and a minted
+   * `ConversionRequest`; anything that fails is retained (never deleted)
+   * and reported under `failures` with a real, accessible path to its
+   * evidence. The cumulative batch byte ceiling is enforced against actual
+   * staged bytes, not declared/advertised lengths, so it holds even when a
+   * provider could not determine a size up front.
+   */
+  public async prepare(batchInput: unknown): Promise<PreparedBatch> {
+    const batch = ingestBatchSchema.parse(batchInput);
+    const stagingRoot = this.stagingRootFor(batch.ingest_id);
+    await mkdir(stagingRoot, { recursive: true });
+
+    const requests: ConversionRequest[] = [];
+    const reused: Array<{ sourceId: string; sourceVersionId: string }> = [];
+    const failures: Array<{ locator: SourceLocator; message: string; retainedInputPath: string }> = [];
+    let stagedBytesTotal = 0;
+
+    for (const { locator } of batch.sources) {
+      let staged: StagedSource | undefined;
+      try {
+        const provider = this.providers.get(locator.kind);
+        if (!provider) {
+          throw new Error(`No ingest provider is configured for locator kind "${locator.kind}"`);
+        }
+
+        staged = await provider.stage(locator, stagingRoot);
+
+        const existing = this.registry.findExact(staged.canonicalLocator, staged.rawSha256);
+        if (existing) {
+          // An exact prior ingestion already exists durably -- report it
+          // idempotently and leave the newly staged (redundant) copy in
+          // place; only the explicit cleanup methods below ever delete
+          // staged bytes.
+          reused.push({ sourceId: existing.source_id, sourceVersionId: existing.source_version_id });
+          continue;
+        }
+
+        const projectedTotal = stagedBytesTotal + staged.byteSize;
+        if (projectedTotal > MAX_BATCH_BYTES) {
+          // These bytes were legitimately staged; retain them like any
+          // other failure rather than deleting on this coordinator's own
+          // initiative.
+          throw new Error(
+            `Batch exceeds the maximum allowed total of ${MAX_BATCH_BYTES} staged bytes`,
+          );
+        }
+        stagedBytesTotal = projectedTotal;
+
+        const sourceId = `source:${randomUUID()}`;
+        const sourceVersionId = `source-version:${randomUUID()}`;
+
+        await this.appendTransition({
+          sourceId,
+          sourceVersionId,
+          ingestId: batch.ingest_id,
+          fromStatus: null,
+          toStatus: "discovered",
+          detail: { locator, canonical_locator: staged.canonicalLocator },
+        });
+        await this.appendTransition({
+          sourceId,
+          sourceVersionId,
+          ingestId: batch.ingest_id,
+          fromStatus: "discovered",
+          toStatus: "fingerprinted",
+          detail: {
+            canonical_locator: staged.canonicalLocator,
+            raw_sha256: staged.rawSha256,
+            byte_size: staged.byteSize,
+            mime_type: staged.mimeType,
+            extension: staged.extension,
+            staged_path: staged.stagedPath,
+          },
+        });
+
+        requests.push({
+          ingestId: batch.ingest_id,
+          sourceId,
+          sourceVersionId,
+          stagedPath: staged.stagedPath,
+          envelopePath: this.envelopePathFor(sourceId),
+          requestedFormat: staged.mimeType,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const retainedInputPath = await this.resolveRetainedInputPath(
+          stagingRoot,
+          locator,
+          message,
+          staged,
+          error,
+        );
+        failures.push({ locator, message, retainedInputPath });
+      }
+    }
+
+    const prepared: PreparedBatch = { requests, reused, failures };
+    await this.writeManifest(batch.ingest_id, prepared);
+    return prepared;
+  }
+
+  /** Records that a `fingerprinted` (or `needs-review`/`failed`) source version has begun conversion. */
+  public async markConverting(input: TransitionInput): Promise<RegistryEvent> {
+    return this.appendTransition({
+      sourceId: input.sourceId,
+      sourceVersionId: input.sourceVersionId,
+      ingestId: input.ingestId,
+      fromStatus: input.fromStatus,
+      toStatus: "converting",
+      detail: {},
+    });
+  }
+
+  /** Records a failure. Never deletes a staged binary -- failed evidence is retained until explicit cleanup. */
+  public async markFailed(input: TransitionInput & { reason: string }): Promise<RegistryEvent> {
+    return this.appendTransition({
+      sourceId: input.sourceId,
+      sourceVersionId: input.sourceVersionId,
+      ingestId: input.ingestId,
+      fromStatus: input.fromStatus,
+      toStatus: "failed",
+      detail: { reason: input.reason },
+    });
+  }
+
+  /**
+   * Marks a source version durably converted and only then removes the
+   * staged binary this coordinator owns. Every one of the following must
+   * hold, in order, before any deletion is even attempted:
+   *
+   * 1. `envelope` parses through `sourceEnvelopeSchema` -- a malformed
+   *    record can never be treated as durable proof of conversion.
+   * 2. The converted snapshot named by `snapshotPath` actually exists.
+   * 3. That snapshot's own bytes hash to the envelope's recorded
+   *    `markdown_sha256` -- guards against a stale or mismatched snapshot.
+   * 4. `conversionReport` actually accounted for this exact source version.
+   * 5. The `converted` registry event has reached durable storage
+   *    (`registry.append` awaits `handle.sync()` before resolving).
+   *
+   * Only after all five hold is the staged binary removed, and only after
+   * resolving it and confirming it remains within the managed staging root.
+   */
+  public async markConversionDurable(input: {
+    sourceId: string;
+    sourceVersionId: string;
+    ingestId: string;
+    fromStatus: SourceStatus;
+    stagedPath: string;
+    snapshotPath: string;
+    envelope: unknown;
+    conversionReport: ConversionReport;
+  }): Promise<RegistryEvent> {
+    const envelope = sourceEnvelopeSchema.parse(input.envelope);
+
+    await access(input.snapshotPath);
+
+    const snapshotHash = await hashFile(input.snapshotPath);
+    if (snapshotHash !== envelope.conversion.markdown_sha256) {
+      throw new Error(
+        `Snapshot at ${input.snapshotPath} does not match the envelope's recorded markdown_sha256`,
+      );
+    }
+
+    if (!input.conversionReport.sourceVersionIds.includes(input.sourceVersionId)) {
+      throw new Error(
+        `Conversion report does not account for source version ${input.sourceVersionId}`,
+      );
+    }
+
+    // Resolved and boundary-checked BEFORE the durable append: if this
+    // coordinator cannot legally delete `stagedPath`, it must not record a
+    // "converted" event promising that it did.
+    const ownedStagedPath = this.assertWithinStagingRoot(input.stagedPath);
+
+    const event = await this.appendTransition({
+      sourceId: input.sourceId,
+      sourceVersionId: input.sourceVersionId,
+      ingestId: input.ingestId,
+      fromStatus: input.fromStatus,
+      toStatus: "converted",
+      detail: { snapshot_path: input.snapshotPath },
+    });
+
+    await rm(ownedStagedPath, { force: true });
+
+    return event;
+  }
+
+  /**
+   * Explicitly discards a staged source version: requires the exact source
+   * version to discard, only ever removes a path that resolves within the
+   * managed staging root, and records the `discarded` event durably before
+   * that removal takes place.
+   */
+  public async discardStagedSource(input: {
+    sourceId: string;
+    sourceVersionId: string;
+    ingestId: string;
+    fromStatus: SourceStatus;
+    stagedPath: string;
+    reason: string;
+  }): Promise<RegistryEvent> {
+    // Resolved and boundary-checked BEFORE the durable append: if this
+    // coordinator cannot legally delete `stagedPath`, it must not record a
+    // "discarded" event promising that it did.
+    const ownedStagedPath = this.assertWithinStagingRoot(input.stagedPath);
+
+    const event = await this.appendTransition({
+      sourceId: input.sourceId,
+      sourceVersionId: input.sourceVersionId,
+      ingestId: input.ingestId,
+      fromStatus: input.fromStatus,
+      toStatus: "discarded",
+      detail: { reason: input.reason },
+    });
+
+    await rm(ownedStagedPath, { force: true });
+
+    return event;
+  }
+
+  private async appendTransition(input: {
+    sourceId: string;
+    sourceVersionId: string;
+    ingestId: string;
+    fromStatus: SourceStatus | null;
+    toStatus: SourceStatus;
+    detail: Record<string, unknown>;
+  }): Promise<RegistryEvent> {
+    this.assertLegalTransition(input.fromStatus, input.toStatus);
+
+    const event: RegistryEvent = {
+      schema_version: "1.0",
+      event_id: `event:${randomUUID()}`,
+      recorded_at: new Date().toISOString(),
+      source_id: input.sourceId,
+      source_version_id: input.sourceVersionId,
+      ingest_id: input.ingestId,
+      from_status: input.fromStatus,
+      to_status: input.toStatus,
+      detail: input.detail,
+    };
+
+    await this.registry.append(event);
+    return event;
+  }
+
+  private assertLegalTransition(fromStatus: SourceStatus | null, toStatus: SourceStatus): void {
+    if (fromStatus === null) {
+      if (toStatus !== "discovered") {
+        throw new Error(
+          `Illegal transition: a source version's first event must be "discovered", not "${toStatus}"`,
+        );
+      }
+      return;
+    }
+
+    if (!allowedTransitions[fromStatus].includes(toStatus)) {
+      throw new Error(`Illegal transition: "${fromStatus}" -> "${toStatus}" is not permitted`);
+    }
+  }
+
+  /** Prefers a real retained file over ever fabricating one: a `ProviderStageError`'s path, then a successfully staged file, and only as a last resort a tombstone recording what was attempted. */
+  private async resolveRetainedInputPath(
+    stagingRoot: string,
+    locator: SourceLocator,
+    message: string,
+    staged: StagedSource | undefined,
+    error: unknown,
+  ): Promise<string> {
+    if (error instanceof ProviderStageError && error.retainedInputPath) {
+      return error.retainedInputPath;
+    }
+    if (staged) {
+      return staged.stagedPath;
+    }
+    return this.writeFailureTombstone(stagingRoot, locator, message);
+  }
+
+  private async writeFailureTombstone(
+    stagingRoot: string,
+    locator: SourceLocator,
+    message: string,
+  ): Promise<string> {
+    const failedDir = path.join(stagingRoot, "failed");
+    await mkdir(failedDir, { recursive: true });
+    const tombstonePath = path.join(failedDir, `${randomUUID()}.json`);
+    await writeFile(
+      tombstonePath,
+      JSON.stringify({ locator, message, recordedAt: new Date().toISOString() }, null, 2),
+      "utf8",
+    );
+    return tombstonePath;
+  }
+
+  private async writeManifest(ingestId: string, prepared: PreparedBatch): Promise<void> {
+    const batchDir = path.join(this.root, "ingest", "batches", idSuffix(ingestId));
+    await mkdir(batchDir, { recursive: true });
+    const manifestPath = path.join(batchDir, "manifest.yaml");
+    const tempPath = path.join(batchDir, `.manifest-${randomUUID()}.yaml.tmp`);
+
+    const document = {
+      schema_version: "1.0",
+      ingest_id: ingestId,
+      generated_at: new Date().toISOString(),
+      requests: prepared.requests.map((request) => ({
+        source_id: request.sourceId,
+        source_version_id: request.sourceVersionId,
+        staged_path: request.stagedPath,
+        envelope_path: request.envelopePath,
+        requested_format: request.requestedFormat,
+      })),
+      reused: prepared.reused.map((entry) => ({
+        source_id: entry.sourceId,
+        source_version_id: entry.sourceVersionId,
+      })),
+      failures: prepared.failures.map((failure) => ({
+        locator: failure.locator,
+        message: failure.message,
+        retained_input_path: failure.retainedInputPath,
+      })),
+    };
+
+    await writeFile(tempPath, stringifyYaml(document), "utf8");
+    await rename(tempPath, manifestPath);
+  }
+
+  private stagingRootFor(ingestId: string): string {
+    return path.join(this.root, "staging", idSuffix(ingestId));
+  }
+
+  private envelopePathFor(sourceId: string): string {
+    return path.join(this.root, "ingest", "snapshots", idSuffix(sourceId), "envelope.json");
+  }
+
+  /** Resolves `candidatePath` and confirms it falls strictly within `root`/`staging` before any caller is allowed to delete it. */
+  private assertWithinStagingRoot(candidatePath: string): string {
+    const stagingRoot = path.resolve(this.root, "staging");
+    const resolved = path.resolve(candidatePath);
+    const relative = path.relative(stagingRoot, resolved);
+
+    if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
+      throw new Error(`Refusing to delete a path outside the managed staging root: ${candidatePath}`);
+    }
+
+    return resolved;
+  }
+}
+
+/** Strips a `prefix:` off an id (e.g. `source:<uuid>` -> `<uuid>`) so ids are safe to use as filesystem path segments -- notably on Windows, where `:` is not a legal path character. */
+function idSuffix(prefixedId: string): string {
+  const separatorIndex = prefixedId.indexOf(":");
+  return separatorIndex === -1 ? prefixedId : prefixedId.slice(separatorIndex + 1);
+}
