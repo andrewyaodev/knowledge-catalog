@@ -606,6 +606,11 @@ export async function finalizeConversionSubmission(
     summary: submission.summary,
     warnings: submission.warnings,
     uncertainties: submission.uncertainties,
+    // `??` normalizes an omitted (`undefined`) field to explicit `null` so
+    // the persisted row always carries the key: JSON.stringify drops
+    // `undefined` values entirely, which would make "never classified"
+    // indistinguishable from "field didn't exist in this schema version".
+    human_classification: submission.human_classification ?? null,
   });
 
   const reportHandle = await open(reportPath, "a");

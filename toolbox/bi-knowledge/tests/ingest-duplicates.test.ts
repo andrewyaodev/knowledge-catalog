@@ -296,6 +296,149 @@ describe("duplicate analysis", () => {
     expect(second).toEqual(first);
   });
 
+  test("breaks ties using runtime-stable code-unit ordering, not locale collation", () => {
+    const current: DuplicateFingerprint = {
+      sourceId: "source:new",
+      canonicalLocator: "loc:new",
+      rawSha256: "1".repeat(64),
+      normalizedTextSha256: "2".repeat(64),
+      simHash: "simhash64:v1:0000000000000000",
+    };
+
+    const candidates = analyzeDuplicates(
+      current,
+      [
+        {
+          // Same tier (possible-duplicate) and same distance as the other
+          // entry below, so only the sourceId tie-break decides order.
+          sourceId: "source:a-name",
+          canonicalLocator: "loc:other-a",
+          rawSha256: "9".repeat(64),
+          normalizedTextSha256: "8".repeat(64),
+          simHash: "simhash64:v1:0000000000000007",
+        },
+        {
+          sourceId: "source:C-name",
+          canonicalLocator: "loc:other-c",
+          rawSha256: "7".repeat(64),
+          normalizedTextSha256: "6".repeat(64),
+          simHash: "simhash64:v1:0000000000000007",
+        },
+      ],
+      8,
+    );
+
+    // en-US locale collation treats case as a secondary key, so
+    // "source:a-name" sorts before "source:C-name" under `localeCompare`.
+    expect("source:a-name".localeCompare("source:C-name")).toBeLessThan(0);
+    // UTF-16 code-unit order disagrees: "C" (U+0043) precedes "a" (U+0061).
+    // The tie-break must use this runtime-stable ordering, not locale collation.
+    expect(candidates.map((item) => item.sourceId)).toEqual([
+      "source:C-name",
+      "source:a-name",
+    ]);
+  });
+
+  test("still classifies tiers 1-3 when the matched SimHash is malformed or a future version", () => {
+    const current: DuplicateFingerprint = {
+      sourceId: "source:new",
+      canonicalLocator: "loc:new",
+      rawSha256: "1".repeat(64),
+      normalizedTextSha256: "2".repeat(64),
+      simHash: "simhash64:v1:0000000000000000",
+    };
+
+    const candidates = analyzeDuplicates(
+      current,
+      [
+        {
+          // Tier 1 (already-ingested) via raw_sha256, despite a malformed simhash.
+          sourceId: "source:exact-malformed",
+          canonicalLocator: "loc:other-exact",
+          rawSha256: "1".repeat(64),
+          normalizedTextSha256: "9".repeat(64),
+          simHash: "not-a-simhash-at-all",
+        },
+        {
+          // Tier 2 (new-version) via canonical_locator, despite a future-version simhash.
+          sourceId: "source:revision-future",
+          canonicalLocator: "loc:new",
+          rawSha256: "9".repeat(64),
+          normalizedTextSha256: "9".repeat(64),
+          simHash: "simhash64:v2:0000000000000000",
+        },
+        {
+          // Tier 3 (format-variant) via normalized_text_sha256, despite a malformed simhash.
+          sourceId: "source:variant-malformed",
+          canonicalLocator: "loc:other-variant",
+          rawSha256: "9".repeat(64),
+          normalizedTextSha256: "2".repeat(64),
+          simHash: "simhash64:v1:zzzzzzzzzzzzzzzz",
+        },
+        {
+          // No deterministic tier matches, and the only signal (simhash) is
+          // malformed, so this candidate must be omitted -- not thrown.
+          sourceId: "source:malformed-only",
+          canonicalLocator: "loc:other-malformed-only",
+          rawSha256: "8".repeat(64),
+          normalizedTextSha256: "7".repeat(64),
+          simHash: "simhash64:v1:not-hex-at-all!!",
+        },
+      ],
+      8,
+    );
+
+    expect(candidates.find((item) => item.sourceId === "source:exact-malformed")?.kind).toBe(
+      "already-ingested",
+    );
+    expect(candidates.find((item) => item.sourceId === "source:exact-malformed")?.simHashDistance).toBeNull();
+
+    expect(candidates.find((item) => item.sourceId === "source:revision-future")?.kind).toBe(
+      "new-version",
+    );
+    expect(candidates.find((item) => item.sourceId === "source:revision-future")?.simHashDistance).toBeNull();
+
+    expect(candidates.find((item) => item.sourceId === "source:variant-malformed")?.kind).toBe(
+      "format-variant",
+    );
+    expect(candidates.find((item) => item.sourceId === "source:variant-malformed")?.simHashDistance).toBeNull();
+
+    expect(candidates.find((item) => item.sourceId === "source:malformed-only")).toBeUndefined();
+    expect(candidates).toHaveLength(3);
+  });
+
+  test("accepts maxSimHashDistance at the valid 0 and 64 boundaries", () => {
+    const current: DuplicateFingerprint = {
+      sourceId: "source:new",
+      canonicalLocator: "loc:new",
+      rawSha256: "1".repeat(64),
+      normalizedTextSha256: "2".repeat(64),
+      simHash: "simhash64:v1:0000000000000000",
+    };
+
+    expect(() => analyzeDuplicates(current, [], 0)).not.toThrow();
+    expect(() => analyzeDuplicates(current, [], 64)).not.toThrow();
+  });
+
+  test.each([
+    ["NaN", Number.NaN],
+    ["positive infinity", Number.POSITIVE_INFINITY],
+    ["negative infinity", Number.NEGATIVE_INFINITY],
+    ["negative", -1],
+    ["fractional", 3.5],
+    ["above the 64-bit Hamming maximum", 65],
+  ])("rejects a maxSimHashDistance that is %s", (_label, value) => {
+    const current: DuplicateFingerprint = {
+      sourceId: "source:new",
+      canonicalLocator: "loc:new",
+      rawSha256: "1".repeat(64),
+      normalizedTextSha256: "2".repeat(64),
+      simHash: "simhash64:v1:0000000000000000",
+    };
+
+    expect(() => analyzeDuplicates(current, [], value)).toThrow(RangeError);
+  });
+
   test("stays fast against a large known set instead of degrading quadratically", () => {
     const current: DuplicateFingerprint = {
       sourceId: "source:scale-current",

@@ -1,3 +1,4 @@
+import type { HumanDuplicateClassification } from "./contracts.js";
 import { simHashDistance } from "./fingerprints.js";
 
 /**
@@ -13,19 +14,6 @@ export interface DuplicateFingerprint {
   normalizedTextSha256: string;
   simHash: string;
 }
-
-/**
- * The human (or Copilot-assisted) judgment call that a reviewer records after
- * reading a `DuplicateCandidate`'s evidence. `analyzeDuplicates` never sets
- * this itself -- it always leaves it `null` -- because near-duplicate and
- * revision evidence is advisory only and must never trigger an automatic
- * merge or promotion.
- */
-export type HumanDuplicateClassification =
-  | "duplicate"
-  | "revision"
-  | "complementary"
-  | "unrelated";
 
 export interface DuplicateCandidate {
   sourceId: string;
@@ -111,7 +99,33 @@ function compareCandidates(a: DuplicateCandidate, b: DuplicateCandidate): number
     return aDistance - bDistance;
   }
 
-  return a.sourceId.localeCompare(b.sourceId);
+  // Code-unit (UTF-16) ordering, not `localeCompare`: the latter is
+  // locale- and runtime-dependent (e.g. case is often treated as a
+  // secondary sort key), which would make candidate order non-deterministic
+  // across environments. `<`/`>` on strings always compares UTF-16 code
+  // units, so the result is stable regardless of host locale/ICU data.
+  if (a.sourceId < b.sourceId) {
+    return -1;
+  }
+  if (a.sourceId > b.sourceId) {
+    return 1;
+  }
+  return 0;
+}
+
+const MAX_SIMHASH_HAMMING_DISTANCE = 64;
+
+function assertValidMaxSimHashDistance(maxSimHashDistance: number): void {
+  if (
+    !Number.isInteger(maxSimHashDistance) ||
+    maxSimHashDistance < 0 ||
+    maxSimHashDistance > MAX_SIMHASH_HAMMING_DISTANCE
+  ) {
+    throw new RangeError(
+      `maxSimHashDistance must be an integer between 0 and ${MAX_SIMHASH_HAMMING_DISTANCE} ` +
+        `(the full 64-bit Hamming range) inclusive; received ${maxSimHashDistance}`,
+    );
+  }
 }
 
 /**
@@ -126,12 +140,32 @@ function compareCandidates(a: DuplicateCandidate, b: DuplicateCandidate): number
  *
  * The result is advisory evidence only: it never merges, promotes, or
  * otherwise mutates anything, and `humanClassification` is always `null`.
+ *
+ * **No self-exclusion by `sourceId`.** This function does not filter out a
+ * `known` entry just because it shares `current.sourceId`: the same
+ * `sourceId` reappearing with a different `rawSha256` (typically alongside
+ * the same `canonicalLocator`) is exactly the `new-version`/revision signal
+ * tier 2 exists to detect -- a prior version of the same document, now
+ * revised. There is no `sourceVersionId` (or equivalent) on
+ * {@link DuplicateFingerprint} that would let this function tell "the
+ * version currently being analyzed" apart from "an earlier version of the
+ * same document"; adding a same-`sourceId` exclusion here would silently
+ * suppress genuine revision detection. If a caller's `known` set can
+ * include the exact fingerprint of the version currently being analyzed
+ * (e.g. an unfiltered registry lookup), the caller is responsible for
+ * excluding that one exact entry before calling `analyzeDuplicates` --
+ * this module only compares whatever it is given.
+ *
+ * @throws {RangeError} if `maxSimHashDistance` is not a finite integer in
+ * the valid 64-bit Hamming range `0..64` inclusive.
  */
 export function analyzeDuplicates(
   current: DuplicateFingerprint,
   known: readonly DuplicateFingerprint[],
   maxSimHashDistance: number,
 ): DuplicateCandidate[] {
+  assertValidMaxSimHashDistance(maxSimHashDistance);
+
   const candidates: DuplicateCandidate[] = [];
 
   for (const candidate of known) {

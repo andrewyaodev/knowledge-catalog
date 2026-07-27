@@ -10,7 +10,7 @@ import {
   writeConversionRequest,
   ConversionValidationError,
 } from "../src/ingest/conversion.js";
-import { sourceEnvelopeSchema } from "../src/ingest/contracts.js";
+import { sourceEnvelopeSchema, type ConversionSubmission } from "../src/ingest/contracts.js";
 import { IngestBatchCoordinator } from "../src/ingest/batch.js";
 import { JsonlIngestRegistry } from "../src/ingest/registry.js";
 import { hashText } from "../src/ingest/fingerprints.js";
@@ -321,6 +321,23 @@ describe("validateConversionContent", () => {
       warnings: [],
       uncertainties: [],
       image_analysis: null,
+    });
+
+    expect(issues.map((issue) => issue.code)).toContain("submission_schema_invalid");
+  });
+
+  test("rejects a submission whose human_classification is outside the closed enum", () => {
+    const issues = validateConversionContent("text/markdown", "# Policy\n\nBody text.", {
+      source_id: "source:11111111-1111-4111-8111-111111111111",
+      source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+      copilot_product: "github-copilot",
+      session_id: null,
+      markdown_path: "converted.md",
+      summary: "A policy document converted from a Word document describing escalation rules.",
+      warnings: [],
+      uncertainties: [],
+      image_analysis: null,
+      human_classification: "bogus" as unknown as ConversionSubmission["human_classification"],
     });
 
     expect(issues.map((issue) => issue.code)).toContain("submission_schema_invalid");
@@ -655,6 +672,111 @@ describe("finalizeConversionSubmission", () => {
 
       const reportOnDisk = await readFile(result.reportPath, "utf8");
       expect(reportOnDisk).toContain(request.sourceVersionId);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("persists a valid human_classification in the durable report row", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-conversion-finalize-classified-"));
+    try {
+      const { coordinator, request } = await setUpPreparedRequest(root, "policy.md", "# Original policy\n\nBody.");
+      const markdown = await readFixture("converted-policy.md");
+
+      const result = await finalizeConversionSubmission({
+        root,
+        coordinator,
+        request,
+        markdown,
+        provider: {
+          kind: "local",
+          originalLocator: path.join(root, "policy.md"),
+          canonicalLocator: path.join(root, "policy.md"),
+          providerItemId: null,
+          repository: null,
+          refOrCommit: null,
+          gitObjectId: null,
+          etag: null,
+          lastModified: null,
+        },
+        source: {
+          title: "policy.md",
+          mimeType: "text/markdown",
+          extension: ".md",
+          byteSize: Buffer.byteLength("# Original policy\n\nBody.", "utf8"),
+          sourceDate: null,
+          retrievedAt: "2026-07-27T10:00:00.000Z",
+          rawSha256: "a".repeat(64),
+        },
+        submission: {
+          source_id: request.sourceId,
+          source_version_id: request.sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: "converted-policy.md",
+          summary: "An escalation policy converted from a Word document into governed Markdown evidence.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+          human_classification: "revision",
+        },
+        conversionReport: { sourceVersionIds: [request.sourceVersionId] },
+      });
+
+      const reportOnDisk = JSON.parse(await readFile(result.reportPath, "utf8"));
+      expect(reportOnDisk.human_classification).toBe("revision");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("persists an unset human_classification as explicit null in the durable report row", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-conversion-finalize-unclassified-"));
+    try {
+      const { coordinator, request } = await setUpPreparedRequest(root, "policy.md", "# Original policy\n\nBody.");
+      const markdown = await readFixture("converted-policy.md");
+
+      const result = await finalizeConversionSubmission({
+        root,
+        coordinator,
+        request,
+        markdown,
+        provider: {
+          kind: "local",
+          originalLocator: path.join(root, "policy.md"),
+          canonicalLocator: path.join(root, "policy.md"),
+          providerItemId: null,
+          repository: null,
+          refOrCommit: null,
+          gitObjectId: null,
+          etag: null,
+          lastModified: null,
+        },
+        source: {
+          title: "policy.md",
+          mimeType: "text/markdown",
+          extension: ".md",
+          byteSize: Buffer.byteLength("# Original policy\n\nBody.", "utf8"),
+          sourceDate: null,
+          retrievedAt: "2026-07-27T10:00:00.000Z",
+          rawSha256: "a".repeat(64),
+        },
+        submission: {
+          source_id: request.sourceId,
+          source_version_id: request.sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: "converted-policy.md",
+          summary: "An escalation policy converted from a Word document into governed Markdown evidence.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        },
+        conversionReport: { sourceVersionIds: [request.sourceVersionId] },
+      });
+
+      const reportOnDisk = JSON.parse(await readFile(result.reportPath, "utf8"));
+      expect(reportOnDisk.human_classification).toBeNull();
     } finally {
       await rm(root, { recursive: true, force: true });
     }

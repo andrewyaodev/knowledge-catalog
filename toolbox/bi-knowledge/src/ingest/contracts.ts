@@ -18,6 +18,20 @@ export const sourceStatuses = [
   "discarded",
 ] as const;
 
+/**
+ * The closed set of human classifications a reviewer may assign after
+ * inspecting advisory duplicate/revision evidence (see `analyzeDuplicates`
+ * in `duplicates.ts`). This is always a human judgment: nothing in the
+ * ingest pipeline assigns or infers this value on a submission's behalf,
+ * and `analyzeDuplicates` never reads or writes it.
+ */
+export const humanDuplicateClassifications = [
+  "duplicate",
+  "revision",
+  "complementary",
+  "unrelated",
+] as const;
+
 const uuidId = (prefix: string) =>
   z
     .string()
@@ -139,6 +153,13 @@ export const conversionSubmissionSchema = z.strictObject({
       groups: z.array(z.strictObject({ name: z.string(), members: z.array(z.string()) })),
     })
     .nullable(),
+  // Optional and independent of everything `analyzeDuplicates` computes:
+  // a human reviewer may record their own judgment here after inspecting
+  // advisory duplicate/revision evidence, but nothing populates or reads
+  // this field automatically. Omitted entirely for backward compatibility
+  // with submissions written before this field existed; `null` means
+  // "explicitly reviewed and left unclassified".
+  human_classification: z.enum(humanDuplicateClassifications).nullable().optional(),
 });
 
 export const registryEventSchema = z.strictObject({
@@ -159,3 +180,4 @@ export type SourceEnvelope = z.infer<typeof sourceEnvelopeSchema>;
 export type ConversionSubmission = z.infer<typeof conversionSubmissionSchema>;
 export type RegistryEvent = z.infer<typeof registryEventSchema>;
 export type SourceStatus = (typeof sourceStatuses)[number];
+export type HumanDuplicateClassification = (typeof humanDuplicateClassifications)[number];

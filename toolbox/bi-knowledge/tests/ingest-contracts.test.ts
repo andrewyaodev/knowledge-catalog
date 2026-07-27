@@ -6,6 +6,8 @@ import {
   ingestBatchSchema,
   validateBatchBytes,
   sourceEnvelopeSchema,
+  conversionSubmissionSchema,
+  humanDuplicateClassifications,
   type SourceEnvelope,
 } from "../src/ingest/contracts.js";
 
@@ -96,5 +98,49 @@ describe("ingest contracts", () => {
 
     expect(value.provider.etag).toBeNull();
     expect(value.status).toBe("converted");
+  });
+
+  const validSubmissionBase = {
+    source_id: "source:11111111-1111-4111-8111-111111111111",
+    source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+    copilot_product: "github-copilot" as const,
+    session_id: null,
+    markdown_path: "converted.md",
+    summary: "A policy document converted from a Word document describing escalation rules.",
+    warnings: [],
+    uncertainties: [],
+    image_analysis: null,
+  };
+
+  test("accepts every enumerated human_classification value on a conversion submission", () => {
+    for (const classification of humanDuplicateClassifications) {
+      const parsed = conversionSubmissionSchema.parse({
+        ...validSubmissionBase,
+        human_classification: classification,
+      });
+
+      expect(parsed.human_classification).toBe(classification);
+    }
+  });
+
+  test("treats an omitted or explicit-null human_classification as unset, for backward compatibility", () => {
+    const omitted = conversionSubmissionSchema.parse(validSubmissionBase);
+    expect(Object.prototype.hasOwnProperty.call(omitted, "human_classification")).toBe(false);
+    expect(omitted.human_classification).toBeUndefined();
+
+    const explicitNull = conversionSubmissionSchema.parse({
+      ...validSubmissionBase,
+      human_classification: null,
+    });
+    expect(explicitNull.human_classification).toBeNull();
+  });
+
+  test("rejects a human_classification value outside the closed enum", () => {
+    expect(() =>
+      conversionSubmissionSchema.parse({
+        ...validSubmissionBase,
+        human_classification: "bogus",
+      }),
+    ).toThrow();
   });
 });
