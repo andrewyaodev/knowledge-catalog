@@ -57,28 +57,26 @@ interface StreamResult {
 }
 
 /**
- * Awaits `iterator.next()` but rejects immediately once `signal` aborts, even
- * if the iterator itself never settles. Merely checking `signal.aborted`
- * between already-yielded chunks would not help a source that stalls before
- * yielding its *next* chunk at all -- the abort listener is what forces the
- * race to resolve on a genuinely stuck body.
+ * Races `promise` against `signal`'s `"abort"` event, rejecting immediately
+ * once the signal fires even if `promise` itself never settles. Merely
+ * checking `signal.aborted` after the fact would not help a `promise` that
+ * never resolves at all (a stalled source read, or a destination write
+ * stream whose backpressure never drains) -- the abort listener is what
+ * forces the race to settle on a genuinely stuck operation. The listener is
+ * always removed once either side settles, regardless of which one wins.
  */
-function nextOrAbort<T>(
-  iterator: AsyncIterator<T>,
-  signal: AbortSignal | undefined,
-): Promise<IteratorResult<T>> {
-  const pending = iterator.next();
+function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (!signal) {
-    return pending;
+    return promise;
   }
   if (signal.aborted) {
     return Promise.reject(signal.reason ?? new Error("Aborted"));
   }
 
-  return new Promise<IteratorResult<T>>((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason ?? new Error("Aborted"));
     signal.addEventListener("abort", onAbort, { once: true });
-    pending.then(
+    promise.then(
       (result) => {
         signal.removeEventListener("abort", onAbort);
         resolve(result);
@@ -92,16 +90,29 @@ function nextOrAbort<T>(
 }
 
 /**
+ * Awaits `iterator.next()` but rejects immediately once `signal` aborts, even
+ * if the iterator itself never settles -- see `raceAbort` for why.
+ */
+function nextOrAbort<T>(
+  iterator: AsyncIterator<T>,
+  signal: AbortSignal | undefined,
+): Promise<IteratorResult<T>> {
+  return raceAbort(iterator.next(), signal);
+}
+
+/**
  * Streams `source` to `destinationPath`, hashing bytes as they arrive and
  * failing closed the instant the running total exceeds `maxBytes`. On any
  * failure the partially-written destination file is removed so incomplete
  * transfers never linger on disk; callers decide separately whether a
  * *complete* transfer that later fails format validation should be retained.
  *
- * When `signal` is provided, iteration is raced against it so a source that
- * stalls (never yields its next chunk) is still force-rejected the instant
- * the signal aborts, rather than hanging until the underlying body decides to
- * honor the abort itself.
+ * When `signal` is provided, both the source's iteration *and* the
+ * destination write stream's backpressure (`drain`) wait are raced against
+ * it, so a source that stalls (never yields its next chunk) or a
+ * destination that stalls (never drains, e.g. a slow/stuck disk) are both
+ * force-rejected the instant the signal aborts, rather than hanging until
+ * the stalled side decides to honor the abort itself.
  */
 async function stageBytesToFile(
   source: AsyncIterable<Uint8Array>,
@@ -128,7 +139,7 @@ async function stageBytesToFile(
       }
       hash.update(chunk);
       if (!writeStream.write(chunk)) {
-        await once(writeStream, "drain");
+        await raceAbort(once(writeStream, "drain"), signal);
       }
     }
     writeStream.end();
