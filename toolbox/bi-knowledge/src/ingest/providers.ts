@@ -1,0 +1,287 @@
+import { createHash, randomUUID } from "node:crypto";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdir, rm, stat } from "node:fs/promises";
+import { once } from "node:events";
+import { finished } from "node:stream/promises";
+import path from "node:path";
+
+import type { FetchLike } from "../ado-source.js";
+import type { SourceLocator } from "./contracts.js";
+import { verifySupportedSignature, type SupportedMimeType } from "./signatures.js";
+
+export interface ProviderPolicy {
+  maxSourceBytes: number;
+  allowedHttpHosts: readonly string[];
+  maxRedirects: number;
+  requestTimeoutMs: number;
+}
+
+export interface StagedSource {
+  locator: SourceLocator;
+  originalLocator: string;
+  canonicalLocator: string;
+  stagedPath: string;
+  title: string;
+  extension: string;
+  mimeType: SupportedMimeType;
+  byteSize: number;
+  rawSha256: string;
+  providerItemId: string | null;
+  repository: string | null;
+  refOrCommit: string | null;
+  gitObjectId: string | null;
+  etag: string | null;
+  lastModified: string | null;
+  sourceDate: string | null;
+}
+
+export interface SourceProvider<T extends SourceLocator = SourceLocator> {
+  stage(locator: T, stageRoot: string): Promise<StagedSource>;
+}
+
+export class ProviderStageError extends Error {
+  public constructor(
+    message: string,
+    public readonly retainedInputPath: string | null,
+  ) {
+    super(message);
+  }
+}
+
+type LocalSourceLocator = Extract<SourceLocator, { kind: "local" }>;
+type HttpsSourceLocator = Extract<SourceLocator, { kind: "https" }>;
+
+interface StreamResult {
+  bytesWritten: number;
+  sha256: string;
+}
+
+/**
+ * Streams `source` to `destinationPath`, hashing bytes as they arrive and
+ * failing closed the instant the running total exceeds `maxBytes`. On any
+ * failure the partially-written destination file is removed so incomplete
+ * transfers never linger on disk; callers decide separately whether a
+ * *complete* transfer that later fails format validation should be retained.
+ */
+async function stageBytesToFile(
+  source: AsyncIterable<Uint8Array>,
+  destinationPath: string,
+  maxBytes: number,
+): Promise<StreamResult> {
+  await mkdir(path.dirname(destinationPath), { recursive: true });
+  const hash = createHash("sha256");
+  const writeStream = createWriteStream(destinationPath);
+  let bytesWritten = 0;
+
+  try {
+    for await (const chunk of source) {
+      bytesWritten += chunk.length;
+      if (bytesWritten > maxBytes) {
+        throw new Error(`Source exceeds the maximum allowed size of ${maxBytes} bytes`);
+      }
+      hash.update(chunk);
+      if (!writeStream.write(chunk)) {
+        await once(writeStream, "drain");
+      }
+    }
+    writeStream.end();
+    await finished(writeStream);
+  } catch (error) {
+    if (!writeStream.destroyed) {
+      writeStream.destroy();
+      await finished(writeStream).catch(() => undefined);
+    }
+    await rm(destinationPath, { force: true });
+    throw error;
+  }
+
+  return { bytesWritten, sha256: hash.digest("hex") };
+}
+
+/** Wraps a signature-verification failure as a retained-file stage error. */
+async function verifyOrRetain(stagedPath: string, extension: string): Promise<SupportedMimeType> {
+  try {
+    return await verifySupportedSignature(stagedPath, extension);
+  } catch (error) {
+    throw new ProviderStageError(error instanceof Error ? error.message : String(error), stagedPath);
+  }
+}
+
+/**
+ * Stages sources that already live on the local filesystem. Never mutates or
+ * removes the original file; only ever writes into `stageRoot`.
+ */
+export class LocalIngestProvider implements SourceProvider<LocalSourceLocator> {
+  public constructor(private readonly policy: ProviderPolicy) {}
+
+  public async stage(locator: LocalSourceLocator, stageRoot: string): Promise<StagedSource> {
+    if (locator.kind !== "local") {
+      throw new Error(`LocalIngestProvider cannot stage a locator of kind "${(locator as SourceLocator).kind}"`);
+    }
+
+    const sourcePath = locator.path;
+    const sourceStat = await stat(sourcePath);
+    if (!sourceStat.isFile()) {
+      throw new Error(`Local source is not a regular file: ${sourcePath}`);
+    }
+    if (sourceStat.size > this.policy.maxSourceBytes) {
+      throw new Error(
+        `Source exceeds the maximum allowed size of ${this.policy.maxSourceBytes} bytes: ${sourcePath}`,
+      );
+    }
+
+    const extension = path.extname(sourcePath).toLowerCase();
+    const stagedPath = path.join(stageRoot, `${randomUUID()}${extension}`);
+
+    const { bytesWritten, sha256 } = await stageBytesToFile(
+      createReadStream(sourcePath),
+      stagedPath,
+      this.policy.maxSourceBytes,
+    );
+
+    const mimeType = await verifyOrRetain(stagedPath, extension);
+
+    return {
+      locator,
+      originalLocator: sourcePath,
+      canonicalLocator: sourcePath,
+      stagedPath,
+      title: path.basename(sourcePath),
+      extension,
+      mimeType,
+      byteSize: bytesWritten,
+      rawSha256: sha256,
+      providerItemId: null,
+      repository: null,
+      refOrCommit: null,
+      gitObjectId: null,
+      etag: null,
+      lastModified: null,
+      sourceDate: null,
+    };
+  }
+}
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Stages sources retrieved over HTTPS. Redirects are followed manually so
+ * every hop -- including the initial URL -- can be checked against the host
+ * allowlist before any request for it is issued.
+ */
+export class HttpIngestProvider implements SourceProvider<HttpsSourceLocator> {
+  public constructor(
+    private readonly policy: ProviderPolicy,
+    private readonly fetchImpl: FetchLike,
+  ) {}
+
+  private assertAllowed(url: URL): void {
+    if (url.protocol !== "https:" || !this.policy.allowedHttpHosts.includes(url.hostname)) {
+      throw new Error(`URL is not allow-listed for HTTP staging: ${url.toString()}`);
+    }
+  }
+
+  public async stage(locator: HttpsSourceLocator, stageRoot: string): Promise<StagedSource> {
+    if (locator.kind !== "https") {
+      throw new Error(`HttpIngestProvider cannot stage a locator of kind "${(locator as SourceLocator).kind}"`);
+    }
+
+    const originalUrl = locator.url;
+    let currentUrl = new URL(originalUrl);
+    this.assertAllowed(currentUrl);
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort(
+        new Error(`Request to ${originalUrl} timed out after ${this.policy.requestTimeoutMs}ms`),
+      );
+    }, this.policy.requestTimeoutMs);
+
+    let response: Response | undefined;
+    let redirectCount = 0;
+    try {
+      for (;;) {
+        const attempt = await this.fetchImpl(currentUrl, {
+          redirect: "manual",
+          signal: controller.signal,
+        });
+
+        if (REDIRECT_STATUSES.has(attempt.status)) {
+          redirectCount += 1;
+          if (redirectCount > this.policy.maxRedirects) {
+            throw new Error(
+              `Exceeded the maximum of ${this.policy.maxRedirects} redirects while staging ${originalUrl}`,
+            );
+          }
+          const location = attempt.headers.get("location");
+          if (!location) {
+            throw new Error(`Redirect response from ${currentUrl.toString()} is missing a Location header`);
+          }
+          const nextUrl = new URL(location, currentUrl);
+          this.assertAllowed(nextUrl);
+          currentUrl = nextUrl;
+          continue;
+        }
+
+        response = attempt;
+        break;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (!response.ok) {
+      throw new Error(`Request to ${currentUrl.toString()} failed with status ${response.status}`);
+    }
+
+    const contentLengthHeader = response.headers.get("content-length");
+    if (contentLengthHeader !== null) {
+      const declaredLength = Number(contentLengthHeader);
+      if (Number.isFinite(declaredLength) && declaredLength > this.policy.maxSourceBytes) {
+        throw new Error(
+          `Content-Length ${declaredLength} exceeds the maximum allowed size of ${this.policy.maxSourceBytes} bytes`,
+        );
+      }
+    }
+
+    const body = response.body;
+    if (!body) {
+      throw new Error(`Response from ${currentUrl.toString()} has no body`);
+    }
+
+    const extension = path.extname(currentUrl.pathname).toLowerCase();
+    if (!extension) {
+      throw new Error(`Unable to determine a file extension for ${currentUrl.toString()}`);
+    }
+
+    const stagedPath = path.join(stageRoot, `${randomUUID()}${extension}`);
+    const { bytesWritten, sha256 } = await stageBytesToFile(
+      body as AsyncIterable<Uint8Array>,
+      stagedPath,
+      this.policy.maxSourceBytes,
+    );
+
+    const mimeType = await verifyOrRetain(stagedPath, extension);
+
+    const decodedName = decodeURIComponent(path.basename(currentUrl.pathname));
+
+    return {
+      locator,
+      originalLocator: originalUrl,
+      canonicalLocator: currentUrl.toString(),
+      stagedPath,
+      title: decodedName.length > 0 ? decodedName : currentUrl.hostname,
+      extension,
+      mimeType,
+      byteSize: bytesWritten,
+      rawSha256: sha256,
+      providerItemId: null,
+      repository: null,
+      refOrCommit: null,
+      gitObjectId: null,
+      etag: response.headers.get("etag"),
+      lastModified: response.headers.get("last-modified"),
+      sourceDate: null,
+    };
+  }
+}
