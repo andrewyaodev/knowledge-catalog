@@ -2,6 +2,7 @@ export * from "./ado-source.js";
 export * from "./ado-work-items.js";
 export * from "./catalog.js";
 export * from "./contracts.js";
+export * from "./ingest/contracts.js";
 export * from "./frontmatter.js";
 export * from "./gap-store.js";
 export * from "./loader.js";
