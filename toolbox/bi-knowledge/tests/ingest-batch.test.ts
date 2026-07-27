@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import { IngestBatchCoordinator, type ProviderRegistry } from "../src/ingest/batch.js";
-import { MAX_BATCH_BYTES, type SourceLocator } from "../src/ingest/contracts.js";
-import type { SourceProvider, StagedSource } from "../src/ingest/providers.js";
+import { MAX_SOURCE_BYTES, type SourceLocator } from "../src/ingest/contracts.js";
+import {
+  LocalIngestProvider,
+  type ProviderPolicy,
+  type SourceProvider,
+  type StagedSource,
+} from "../src/ingest/providers.js";
 import { JsonlIngestRegistry } from "../src/ingest/registry.js";
 
 /** Stages the real bytes of a local file but reports a caller-chosen `byteSize`, so batch-byte-ceiling enforcement can be exercised without multi-gigabyte fixtures. */
@@ -39,6 +44,66 @@ class FakeDeclaredSizeProvider implements SourceProvider {
       lastModified: null,
       sourceDate: null,
     };
+  }
+}
+
+function localPolicy(): ProviderPolicy {
+  return { maxSourceBytes: MAX_SOURCE_BYTES, allowedHttpHosts: [], maxRedirects: 0, requestTimeoutMs: 30_000 };
+}
+
+/**
+ * Wraps a real `LocalIngestProvider` so every `stage()` call after the first
+ * replaces the freshly staged file with an empty directory before returning
+ * -- simulating a redundant staged copy (genuine bytes, genuine hash) that
+ * cannot be physically removed with a non-recursive `rm`, so reuse-cleanup
+ * fail-closed handling can be exercised end-to-end.
+ */
+class DirectoryStagingAfterFirstCallProvider implements SourceProvider {
+  private callCount = 0;
+  private readonly inner: LocalIngestProvider;
+
+  public constructor(policy: ProviderPolicy) {
+    this.inner = new LocalIngestProvider(policy);
+  }
+
+  public async stage(locator: SourceLocator, stageRoot: string): Promise<StagedSource> {
+    if (locator.kind !== "local") {
+      throw new Error(`DirectoryStagingAfterFirstCallProvider only supports "local" locators, got "${locator.kind}"`);
+    }
+    const staged = await this.inner.stage(locator, stageRoot);
+    this.callCount += 1;
+    if (this.callCount === 1) {
+      return staged;
+    }
+    await rm(staged.stagedPath, { force: true });
+    await mkdir(staged.stagedPath, { recursive: true });
+    return staged;
+  }
+}
+
+/**
+ * Wraps a real `LocalIngestProvider` so every `stage()` call replaces the
+ * freshly staged file with an empty directory before returning. Fingerprinting
+ * already completed against the real bytes by the time this substitution
+ * happens, so `prepare()` still records a genuine `fingerprinted` event;
+ * only a later attempt to physically delete `stagedPath` discovers it is
+ * now a directory.
+ */
+class DirectoryStagingProvider implements SourceProvider {
+  private readonly inner: LocalIngestProvider;
+
+  public constructor(policy: ProviderPolicy) {
+    this.inner = new LocalIngestProvider(policy);
+  }
+
+  public async stage(locator: SourceLocator, stageRoot: string): Promise<StagedSource> {
+    if (locator.kind !== "local") {
+      throw new Error(`DirectoryStagingProvider only supports "local" locators, got "${locator.kind}"`);
+    }
+    const staged = await this.inner.stage(locator, stageRoot);
+    await rm(staged.stagedPath, { force: true });
+    await mkdir(staged.stagedPath, { recursive: true });
+    return staged;
   }
 }
 
@@ -145,50 +210,246 @@ describe("ingest batch coordinator", () => {
       });
       expect(first.requests).toHaveLength(1);
       expect(first.reused).toHaveLength(0);
+      const request = first.requests[0]!;
 
+      // Reuse only recognizes durable converted evidence, so drive the
+      // first source version all the way to "converted" before the second
+      // batch attempts to recognize it as an exact prior ingestion.
+      await coordinator.markConverting({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "fingerprinted",
+      });
+      const snapshotContent = "# Converted\n\nMarkdown body.";
+      const snapshotPath = path.join(root, "snapshot.md");
+      await writeFile(snapshotPath, snapshotContent, "utf8");
+      const markdownSha256 = createHash("sha256").update(snapshotContent, "utf8").digest("hex");
+      await coordinator.markConversionDurable({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "converting",
+        stagedPath: request.stagedPath,
+        snapshotPath,
+        envelope: validEnvelope({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          originalLocator: filePath,
+          markdownSha256,
+        }),
+        conversionReport: { sourceVersionIds: [request.sourceVersionId] },
+      });
+
+      const secondIngestId = "ingest:33333333-3333-4333-8333-333333333333";
       const second = await coordinator.prepare({
         schema_version: "1.0",
-        ingest_id: "ingest:33333333-3333-4333-8333-333333333333",
+        ingest_id: secondIngestId,
         created_at: "2026-07-27T10:05:00.000Z",
         sources: [{ locator: { kind: "local", path: filePath } }],
       });
       expect(second.requests).toHaveLength(0);
       expect(second.failures).toHaveLength(0);
       expect(second.reused).toHaveLength(1);
-      expect(second.reused[0]!.sourceId).toBe(first.requests[0]!.sourceId);
-      expect(second.reused[0]!.sourceVersionId).toBe(first.requests[0]!.sourceVersionId);
+      expect(second.reused[0]!.sourceId).toBe(request.sourceId);
+      expect(second.reused[0]!.sourceVersionId).toBe(request.sourceVersionId);
+
+      // The redundant staged copy the second `prepare()` call created was
+      // removed immediately after reuse was confirmed, so reruns never
+      // orphan files in the staging root.
+      const secondStagingRoot = path.join(root, "staging", "33333333-3333-4333-8333-333333333333");
+      expect(await readdir(secondStagingRoot)).toHaveLength(0);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
   });
 
-  test("enforces the total staged-byte ceiling using actual staged bytes, not declared lengths", async () => {
+  test("creates a new conversion request instead of reusing a match that is only fingerprinted, not durably converted", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-reuse-fingerprinted-only-"));
+    try {
+      const filePath = path.join(root, "doc.md");
+      await writeFile(filePath, "# Repeated\n\nIdentical bytes every time.", "utf8");
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const first = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:22222222-2222-4222-8222-222222222223",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: filePath } }],
+      });
+      expect(first.requests).toHaveLength(1);
+      // The first source version is left at "fingerprinted" -- never driven
+      // to any durably converted status.
+
+      const second = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:33333333-3333-4333-8333-333333333334",
+        created_at: "2026-07-27T10:05:00.000Z",
+        sources: [{ locator: { kind: "local", path: filePath } }],
+      });
+
+      expect(second.reused).toHaveLength(0);
+      expect(second.failures).toHaveLength(0);
+      expect(second.requests).toHaveLength(1);
+      expect(second.requests[0]!.sourceId).not.toBe(first.requests[0]!.sourceId);
+
+      // Both staged copies still exist -- nothing was reused or cleaned up.
+      await expect(access(first.requests[0]!.stagedPath)).resolves.toBeFalsy();
+      await expect(access(second.requests[0]!.stagedPath)).resolves.toBeFalsy();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("fails closed and durably records the failure when a redundant reuse copy cannot be removed", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-reuse-cleanup-fails-"));
+    try {
+      const filePath = path.join(root, "doc.md");
+      await writeFile(filePath, "# Repeated\n\nIdentical bytes every time.", "utf8");
+      const registryPath = path.join(root, "registry.jsonl");
+      const registry = await JsonlIngestRegistry.open(registryPath);
+      const providers: ProviderRegistry = new Map([
+        ["local", new DirectoryStagingAfterFirstCallProvider(localPolicy())],
+      ]);
+      const coordinator = new IngestBatchCoordinator(root, registry, providers);
+
+      const first = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:22222222-2222-4222-8222-222222222224",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: filePath } }],
+      });
+      const request = first.requests[0]!;
+
+      await coordinator.markConverting({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "fingerprinted",
+      });
+      const snapshotContent = "# Converted\n\nMarkdown body.";
+      const snapshotPath = path.join(root, "snapshot.md");
+      await writeFile(snapshotPath, snapshotContent, "utf8");
+      const markdownSha256 = createHash("sha256").update(snapshotContent, "utf8").digest("hex");
+      await coordinator.markConversionDurable({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "converting",
+        stagedPath: request.stagedPath,
+        snapshotPath,
+        envelope: validEnvelope({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          originalLocator: filePath,
+          markdownSha256,
+        }),
+        conversionReport: { sourceVersionIds: [request.sourceVersionId] },
+      });
+
+      const second = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:33333333-3333-4333-8333-333333333335",
+        created_at: "2026-07-27T10:05:00.000Z",
+        sources: [{ locator: { kind: "local", path: filePath } }],
+      });
+
+      expect(second.reused).toHaveLength(0);
+      expect(second.requests).toHaveLength(0);
+      expect(second.failures).toHaveLength(1);
+      expect(second.failures[0]!.message).toMatch(/could not be removed/);
+
+      // The retained path is the coordinator's own redundant staged copy
+      // (now a directory the fake provider substituted), never the
+      // upstream source.
+      const retainedPath = second.failures[0]!.retainedInputPath;
+      expect(retainedPath).not.toBe(filePath);
+      await expect(access(retainedPath)).resolves.toBeFalsy();
+      await expect(access(filePath)).resolves.toBeFalsy();
+
+      const reopened = await JsonlIngestRegistry.open(registryPath);
+      const cleanupFailureEvent = reopened
+        .allEvents()
+        .find(
+          (event) =>
+            event.to_status === "failed" &&
+            typeof event.detail.reason === "string" &&
+            event.detail.reason.includes("could not be removed"),
+        );
+      expect(cleanupFailureEvent).toBeDefined();
+      expect(cleanupFailureEvent!.detail.staged_path).toBe(retainedPath);
+      expect(cleanupFailureEvent!.from_status).toBe("discovered");
+      expect(
+        reopened.eventsForSource(cleanupFailureEvent!.source_id).map((event) => event.to_status),
+      ).toEqual(["discovered", "failed"]);
+
+      // The originally converted source version's own history is untouched.
+      expect(reopened.eventsForSource(request.sourceId).map((event) => event.to_status)).toEqual([
+        "discovered",
+        "fingerprinted",
+        "converting",
+        "converted",
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("rejects an oversized staged source at the coordinator level, independent of provider enforcement", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-oversized-"));
+    try {
+      const filePath = path.join(root, "big.md");
+      await writeFile(filePath, "# Oversized\n\nSmall real bytes, large declared size.", "utf8");
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const providers: ProviderRegistry = new Map([["local", new FakeDeclaredSizeProvider(MAX_SOURCE_BYTES + 1)]]);
+      const coordinator = new IngestBatchCoordinator(root, registry, providers);
+
+      const result = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:44444444-4444-4444-8444-444444444445",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: filePath } }],
+      });
+
+      expect(result.requests).toHaveLength(0);
+      expect(result.failures).toHaveLength(1);
+      expect(result.failures[0]!.message).toMatch(/exceeds maximum size/i);
+      expect(registry.allEvents()).toHaveLength(0);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("enforces the total staged-byte ceiling by counting every completed staged copy before reuse logic runs", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-cap-"));
     try {
-      const fileA = path.join(root, "a.md");
-      const fileB = path.join(root, "b.md");
-      await writeFile(fileA, "# First\n\nSmall real bytes.", "utf8");
-      await writeFile(fileB, "# Second\n\nAlso small real bytes.", "utf8");
+      const sourceCount = 9;
+      const sourcePaths: string[] = [];
+      for (let index = 0; index < sourceCount; index += 1) {
+        const filePath = path.join(root, `source-${index}.md`);
+        await writeFile(filePath, `# Source ${index}\n\nSmall real bytes.`, "utf8");
+        sourcePaths.push(filePath);
+      }
 
       const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
-      // Each file reports byteSize just over half the cap; the first fits,
-      // the second pushes the running total over MAX_BATCH_BYTES even though
-      // both staged files are only a few dozen real bytes on disk.
-      const declaredEach = Math.floor(MAX_BATCH_BYTES / 2) + 1024;
-      const providers: ProviderRegistry = new Map([["local", new FakeDeclaredSizeProvider(declaredEach)]]);
+      // Every source reports byteSize exactly at the per-source cap.
+      // 8 * MAX_SOURCE_BYTES = 2_097_152_000 (< MAX_BATCH_BYTES); the 9th
+      // pushes the running cumulative total to 2_359_296_000 (> the cap),
+      // even though its own declared size is not over the per-source limit.
+      const providers: ProviderRegistry = new Map([["local", new FakeDeclaredSizeProvider(MAX_SOURCE_BYTES)]]);
       const coordinator = new IngestBatchCoordinator(root, registry, providers);
 
       const result = await coordinator.prepare({
         schema_version: "1.0",
         ingest_id: "ingest:44444444-4444-4444-8444-444444444444",
         created_at: "2026-07-27T10:00:00.000Z",
-        sources: [
-          { locator: { kind: "local", path: fileA } },
-          { locator: { kind: "local", path: fileB } },
-        ],
+        sources: sourcePaths.map((filePath) => ({ locator: { kind: "local" as const, path: filePath } })),
       });
 
-      expect(result.requests).toHaveLength(1);
+      expect(result.requests).toHaveLength(8);
       expect(result.failures).toHaveLength(1);
       expect(result.failures[0]!.message).toMatch(/maximum allowed total/);
       // The rejected source's bytes were genuinely staged; they are retained
@@ -199,8 +460,8 @@ describe("ingest batch coordinator", () => {
     }
   });
 
-  test("rejects an illegal status transition without appending any durable event", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-illegal-"));
+  test("rejects a transition whose claimed fromStatus has no matching registry history", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-missing-history-"));
     try {
       const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
       const coordinator = IngestBatchCoordinator.localOnly(root, registry);
@@ -212,7 +473,7 @@ describe("ingest batch coordinator", () => {
           ingestId: "ingest:77777777-7777-4777-8777-777777777777",
           fromStatus: "promoted",
         }),
-      ).rejects.toThrow(/not permitted/);
+      ).rejects.toThrow(/does not match the claimed prior status/);
 
       expect(registry.allEvents()).toHaveLength(0);
     } finally {
@@ -220,28 +481,175 @@ describe("ingest batch coordinator", () => {
     }
   });
 
-  test("markConverting and markFailed append legal durable transitions", async () => {
+  test("rejects an illegal transition even when the claimed fromStatus matches real registry history", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-illegal-real-history-"));
+    try {
+      const filePath = path.join(root, "doc.md");
+      await writeFile(filePath, "# Doc\n\nReal bytes.", "utf8");
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:88888888-8888-4888-8888-888888888880",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: filePath } }],
+      });
+      const request = prepared.requests[0]!;
+
+      await coordinator.markConverting({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "fingerprinted",
+      });
+      const snapshotContent = "# Converted\n\nMarkdown body.";
+      const snapshotPath = path.join(root, "snapshot.md");
+      await writeFile(snapshotPath, snapshotContent, "utf8");
+      const markdownSha256 = createHash("sha256").update(snapshotContent, "utf8").digest("hex");
+      await coordinator.markConversionDurable({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "converting",
+        stagedPath: request.stagedPath,
+        snapshotPath,
+        envelope: validEnvelope({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          originalLocator: filePath,
+          markdownSha256,
+        }),
+        conversionReport: { sourceVersionIds: [request.sourceVersionId] },
+      });
+
+      const eventCountBefore = registry.eventsForSource(request.sourceId).length;
+
+      // The registry history genuinely shows "converted" as the actual
+      // latest status, so the claimed fromStatus matches reality -- but
+      // "converted" -> "converting" is not a legal transition regardless.
+      await expect(
+        coordinator.markConverting({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          fromStatus: "converted",
+        }),
+      ).rejects.toThrow(/not permitted/);
+
+      expect(registry.eventsForSource(request.sourceId)).toHaveLength(eventCountBefore);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("rejects a stale or replayed transition after the status has already legally advanced", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-stale-replay-"));
+    try {
+      const filePath = path.join(root, "doc.md");
+      await writeFile(filePath, "# Doc\n\nReal bytes.", "utf8");
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:88888888-8888-4888-8888-888888888881",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: filePath } }],
+      });
+      const request = prepared.requests[0]!;
+
+      await coordinator.markConverting({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "fingerprinted",
+      });
+
+      // Replaying the exact same call after "converting" already happened
+      // must be rejected: the actual latest status is now "converting",
+      // not "fingerprinted".
+      await expect(
+        coordinator.markConverting({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          fromStatus: "fingerprinted",
+        }),
+      ).rejects.toThrow(/does not match the claimed prior status/);
+
+      expect(
+        registry.eventsForSource(request.sourceId).filter((event) => event.to_status === "converting"),
+      ).toHaveLength(1);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("rejects a transition claimed against the wrong source version", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-wrong-version-"));
+    try {
+      const filePath = path.join(root, "doc.md");
+      await writeFile(filePath, "# Doc\n\nReal bytes.", "utf8");
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:88888888-8888-4888-8888-888888888882",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: filePath } }],
+      });
+      const request = prepared.requests[0]!;
+
+      await expect(
+        coordinator.markConverting({
+          sourceId: request.sourceId,
+          sourceVersionId: "source-version:00000000-0000-4000-8000-000000000001",
+          ingestId: request.ingestId,
+          fromStatus: "fingerprinted",
+        }),
+      ).rejects.toThrow(/does not match the claimed prior status/);
+
+      expect(registry.eventsForSource(request.sourceId).map((event) => event.to_status)).toEqual([
+        "discovered",
+        "fingerprinted",
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("markConverting and markFailed append legal durable transitions across real registry history", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-legal-"));
     try {
+      const filePath = path.join(root, "doc.md");
+      await writeFile(filePath, "# Doc\n\nReal bytes.", "utf8");
       const registryPath = path.join(root, "registry.jsonl");
       const registry = await JsonlIngestRegistry.open(registryPath);
       const coordinator = IngestBatchCoordinator.localOnly(root, registry);
-      const sourceId = "source:88888888-8888-4888-8888-888888888888";
-      const sourceVersionId = "source-version:99999999-9999-4999-8999-999999999999";
-      const ingestId = "ingest:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: filePath } }],
+      });
+      const request = prepared.requests[0]!;
 
       const convertingEvent = await coordinator.markConverting({
-        sourceId,
-        sourceVersionId,
-        ingestId,
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
         fromStatus: "fingerprinted",
       });
       expect(convertingEvent.to_status).toBe("converting");
 
       const failedEvent = await coordinator.markFailed({
-        sourceId,
-        sourceVersionId,
-        ingestId,
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
         fromStatus: "converting",
         reason: "conversion crashed",
       });
@@ -249,7 +657,9 @@ describe("ingest batch coordinator", () => {
 
       // Durable across a fresh read of the same file (not just in-memory).
       const reopened = await JsonlIngestRegistry.open(registryPath);
-      expect(reopened.eventsForSource(sourceId).map((event) => event.to_status)).toEqual([
+      expect(reopened.eventsForSource(request.sourceId).map((event) => event.to_status)).toEqual([
+        "discovered",
+        "fingerprinted",
         "converting",
         "failed",
       ]);
@@ -331,6 +741,13 @@ describe("ingest batch coordinator", () => {
       });
       const request = prepared.requests[0]!;
 
+      await coordinator.markConverting({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "fingerprinted",
+      });
+
       const snapshotPath = path.join(root, "snapshot.md");
       await writeFile(snapshotPath, "# Converted\n\nWrong body.", "utf8");
 
@@ -380,6 +797,13 @@ describe("ingest batch coordinator", () => {
       });
       const request = prepared.requests[0]!;
 
+      await coordinator.markConverting({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "fingerprinted",
+      });
+
       const snapshotContent = "# Converted\n\nMarkdown body.";
       const snapshotPath = path.join(root, "snapshot.md");
       await writeFile(snapshotPath, snapshotContent, "utf8");
@@ -408,6 +832,132 @@ describe("ingest batch coordinator", () => {
       expect(registry.eventsForSource(request.sourceId).some((event) => event.to_status === "converted")).toBe(
         false,
       );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("markConversionDurable refuses to delete another in-bound source's staged file", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-cross-source-"));
+    try {
+      const registryPath = path.join(root, "registry.jsonl");
+      const inputPathA = path.join(root, "a.md");
+      const inputPathB = path.join(root, "b.md");
+      await writeFile(inputPathA, "# Source A\n\nContent A.", "utf8");
+      await writeFile(inputPathB, "# Source B\n\nContent B.", "utf8");
+      const registry = await JsonlIngestRegistry.open(registryPath);
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:12121212-1212-4212-8212-121212121212",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [
+          { locator: { kind: "local", path: inputPathA } },
+          { locator: { kind: "local", path: inputPathB } },
+        ],
+      });
+      expect(prepared.requests).toHaveLength(2);
+      // `prepare()` processes `batch.sources` sequentially and pushes onto
+      // `requests` in order when nothing fails or is reused, so index 0
+      // corresponds to inputPathA and index 1 to inputPathB.
+      const requestA = prepared.requests[0]!;
+      const requestB = prepared.requests[1]!;
+
+      await coordinator.markConverting({
+        sourceId: requestA.sourceId,
+        sourceVersionId: requestA.sourceVersionId,
+        ingestId: requestA.ingestId,
+        fromStatus: "fingerprinted",
+      });
+
+      const snapshotContent = "# Converted\n\nMarkdown body.";
+      const snapshotPath = path.join(root, "snapshot.md");
+      await writeFile(snapshotPath, snapshotContent, "utf8");
+      const markdownSha256 = createHash("sha256").update(snapshotContent, "utf8").digest("hex");
+
+      await expect(
+        coordinator.markConversionDurable({
+          sourceId: requestA.sourceId,
+          sourceVersionId: requestA.sourceVersionId,
+          ingestId: requestA.ingestId,
+          fromStatus: "converting",
+          stagedPath: requestB.stagedPath, // another in-bound source's file
+          snapshotPath,
+          envelope: validEnvelope({
+            sourceId: requestA.sourceId,
+            sourceVersionId: requestA.sourceVersionId,
+            ingestId: requestA.ingestId,
+            originalLocator: inputPathA,
+            markdownSha256,
+          }),
+          conversionReport: { sourceVersionIds: [requestA.sourceVersionId] },
+        }),
+      ).rejects.toThrow(/does not match the canonical staged_path/);
+
+      // Both staged files survive, and no "converted" event was appended for A.
+      await expect(access(requestA.stagedPath)).resolves.toBeFalsy();
+      await expect(access(requestB.stagedPath)).resolves.toBeFalsy();
+      expect(
+        registry.eventsForSource(requestA.sourceId).some((event) => event.to_status === "converted"),
+      ).toBe(false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("discardStagedSource refuses to delete an unrecorded in-bound file", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-unrecorded-"));
+    try {
+      const registryPath = path.join(root, "registry.jsonl");
+      const inputPath = path.join(root, "input.md");
+      await writeFile(inputPath, "# Source\n\nContent.", "utf8");
+      const registry = await JsonlIngestRegistry.open(registryPath);
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:13131313-1313-4313-8313-131313131313",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: inputPath } }],
+      });
+      const request = prepared.requests[0]!;
+
+      await coordinator.markConverting({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "fingerprinted",
+      });
+      await coordinator.markFailed({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "converting",
+        reason: "conversion crashed",
+      });
+
+      // A file placed directly in the same staging subdirectory, never
+      // recorded in the registry under any sourceId.
+      const unrecordedPath = path.join(path.dirname(request.stagedPath), "unrecorded.md");
+      await writeFile(unrecordedPath, "# Unrecorded\n\nNever staged through the coordinator.", "utf8");
+
+      await expect(
+        coordinator.discardStagedSource({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          fromStatus: "failed",
+          stagedPath: unrecordedPath,
+          reason: "attempted cross-file discard",
+        }),
+      ).rejects.toThrow(/does not match the canonical staged_path/);
+
+      await expect(access(unrecordedPath)).resolves.toBeFalsy();
+      await expect(access(request.stagedPath)).resolves.toBeFalsy();
+      expect(
+        registry.eventsForSource(request.sourceId).some((event) => event.to_status === "discarded"),
+      ).toBe(false);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -487,6 +1037,87 @@ describe("ingest batch coordinator", () => {
 
       const reopened = await JsonlIngestRegistry.open(registryPath);
       expect(reopened.eventsForSource(request.sourceId).at(-1)?.to_status).toBe("discarded");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("preserves append-before-delete ordering when the physical delete fails, and rejects a naive retry", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-append-before-delete-"));
+    try {
+      const registryPath = path.join(root, "registry.jsonl");
+      const inputPath = path.join(root, "input.md");
+      await writeFile(inputPath, "# Source\n\nUndeletable once staged.", "utf8");
+      const registry = await JsonlIngestRegistry.open(registryPath);
+      const providers: ProviderRegistry = new Map([["local", new DirectoryStagingProvider(localPolicy())]]);
+      const coordinator = new IngestBatchCoordinator(root, registry, providers);
+
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:14141414-1414-4414-8414-141414141414",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: inputPath } }],
+      });
+      const request = prepared.requests[0]!;
+
+      await coordinator.markConverting({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "fingerprinted",
+      });
+      await coordinator.markFailed({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "converting",
+        reason: "conversion attempt failed",
+      });
+
+      // The physical delete fails because the fake provider substituted a
+      // directory at `stagedPath` after fingerprinting completed against
+      // the real bytes. "discarded" is a legal successor of "failed", so
+      // this exercises the actual append-then-delete ordering rather than
+      // rejecting earlier at the legal-transition check.
+      await expect(
+        coordinator.discardStagedSource({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          fromStatus: "failed",
+          stagedPath: request.stagedPath,
+          reason: "attempting to discard",
+        }),
+      ).rejects.toThrow();
+
+      // The "discarded" event was durably appended BEFORE the failed delete.
+      const afterFirstAttempt = await JsonlIngestRegistry.open(registryPath);
+      expect(afterFirstAttempt.eventsForSource(request.sourceId).map((event) => event.to_status)).toEqual([
+        "discovered",
+        "fingerprinted",
+        "converting",
+        "failed",
+        "discarded",
+      ]);
+
+      // A naive retry using the same now-stale claimed fromStatus must be
+      // rejected by the registry-history check -- it must not append a
+      // duplicate or contradictory event.
+      await expect(
+        coordinator.discardStagedSource({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          fromStatus: "failed",
+          stagedPath: request.stagedPath,
+          reason: "retrying the same stale claim",
+        }),
+      ).rejects.toThrow(/does not match the claimed prior status/);
+
+      const afterRetry = await JsonlIngestRegistry.open(registryPath);
+      expect(
+        afterRetry.eventsForSource(request.sourceId).filter((event) => event.to_status === "discarded"),
+      ).toHaveLength(1);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

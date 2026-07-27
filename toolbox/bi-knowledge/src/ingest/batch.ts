@@ -9,6 +9,7 @@ import {
   MAX_SOURCE_BYTES,
   ingestBatchSchema,
   sourceEnvelopeSchema,
+  validateBatchBytes,
   type RegistryEvent,
   type SourceLocator,
   type SourceStatus,
@@ -44,6 +45,24 @@ const allowedTransitions: Readonly<Record<SourceStatus, readonly SourceStatus[]>
   deferred: ["promotion-proposed", "discarded"],
   discarded: [],
 };
+
+/**
+ * Statuses that represent durable evidence a source version was actually
+ * converted (or deliberately deferred past conversion), and so may be
+ * recognized as an exact reuse match. Reaching `fingerprinted` only proves a
+ * source's bytes were staged and hashed -- it does *not* prove a conversion
+ * ever ran, so `fingerprinted` (and transient/negative statuses such as
+ * `converting`, `needs-review`, `failed`, and `discarded`) are deliberately
+ * excluded: a match still sitting at one of those statuses must go through
+ * conversion like any other new source.
+ */
+const REUSE_ELIGIBLE_STATUSES: ReadonlySet<SourceStatus> = new Set<SourceStatus>([
+  "converted",
+  "already-ingested",
+  "promotion-proposed",
+  "promoted",
+  "deferred",
+]);
 
 /**
  * A minimal, self-contained report of which source versions a conversion
@@ -93,18 +112,42 @@ export interface TransitionInput {
 
 /**
  * Coordinates a single ingest batch end-to-end: selects the provider for
- * each source locator, enforces the Task 1 batch/file size ceilings,
- * recognizes an exact prior ingestion idempotently via the durable
- * registry's `findExact`, and only ever appends legal, durable lifecycle
+ * each source locator, enforces the Task 1 batch/file size ceilings against
+ * actual staged bytes (with a coordinator-level defense-in-depth check on
+ * top of whatever the provider itself enforces), recognizes an exact prior
+ * ingestion idempotently, and only ever appends legal, durable lifecycle
  * transitions.
  *
+ * Every lifecycle-changing call is authoritative against the registry's own
+ * history, not merely against a caller-claimed `fromStatus`: before
+ * appending, this coordinator looks up the exact `(sourceId,
+ * sourceVersionId)`'s actual latest recorded status and rejects the call if
+ * the caller's claim disagrees. This closes the door on stale or replayed
+ * transitions (e.g. retrying a call against a source version that has
+ * already legally advanced) and on a caller minting history that never
+ * happened (e.g. claiming a source version was already `fingerprinted`
+ * when its actual first event has not even been recorded).
+ *
+ * `markConversionDurable` and `discardStagedSource` never trust a supplied
+ * `stagedPath` at face value: both resolve the *canonical* staged path
+ * recorded in that exact source version's own registry history and require
+ * the supplied path to match it exactly before any append or delete can
+ * happen. This prevents one in-bound source's staged file from being used
+ * to delete another's, and prevents deleting a file that was never
+ * registered as staged at all.
+ *
  * This coordinator never deletes an upstream source -- every provider only
- * ever writes into the staging root passed to it. It also never deletes
- * anything it stages on its own initiative: `prepare` retains every staged
- * byte (including redundant duplicates of an already-ingested source and
- * inputs that push a batch over its byte ceiling) so that all cleanup stays
- * explicit, owned, and auditable through `markConversionDurable` and
- * `discardStagedSource` alone.
+ * ever writes into the staging root passed to it. Ordinary staged bytes
+ * (redundant duplicates left over from an already-durable reuse aside) are
+ * retained by default so that cleanup stays explicit, owned, and auditable
+ * through `markConversionDurable` and `discardStagedSource`. The one
+ * exception is exact reuse: once a source version is durably recognized as
+ * already converted (or further along), the coordinator immediately removes
+ * the redundant staged copy it just made so that repeated runs never
+ * accumulate orphaned files. If that removal itself fails, the coordinator
+ * fails closed -- it durably records the failure (with the retained,
+ * un-removable path) instead of ever reporting reuse as if cleanup
+ * succeeded.
  */
 export class IngestBatchCoordinator {
   public constructor(
@@ -130,16 +173,28 @@ export class IngestBatchCoordinator {
 
   /**
    * Stages every source in `batchInput`, independently isolating failures so
-   * one bad file never blocks the rest of the batch. For each source:
-   * exact prior ingestions (matched by canonical locator + raw SHA-256 in
-   * the durable registry) are reported under `reused` without creating any
-   * new registry state; genuinely new or changed sources get a
-   * `discovered` then `fingerprinted` event pair and a minted
-   * `ConversionRequest`; anything that fails is retained (never deleted)
-   * and reported under `failures` with a real, accessible path to its
-   * evidence. The cumulative batch byte ceiling is enforced against actual
-   * staged bytes, not declared/advertised lengths, so it holds even when a
-   * provider could not determine a size up front.
+   * one bad file never blocks the rest of the batch. For each source: the
+   * cumulative batch byte ceiling is checked against the actual staged
+   * bytes (not declared/advertised lengths) *before* any reuse decision, so
+   * every completed staged copy -- including ones about to be recognized as
+   * an exact reuse -- counts toward the 2GB ceiling; a coordinator-level
+   * defense-in-depth check also rejects any single staged source over the
+   * per-source ceiling independent of what the provider itself enforced.
+   * Exact prior ingestions (matched by canonical locator + raw SHA-256
+   * *and* whose matched source version's actual latest registry status
+   * represents durable converted evidence -- `converted`,
+   * `already-ingested`, `promotion-proposed`, `promoted`, or `deferred`)
+   * are reported under `reused` without creating any new registry state,
+   * and the redundant copy this call just staged is removed immediately so
+   * reruns never accumulate orphaned files; if that removal fails, the
+   * source fails closed into `failures` with the retained (still
+   * un-removable) path rather than ever reporting reuse as clean. A match
+   * whose latest status is merely `fingerprinted` (or any other
+   * non-durable status) is treated as new: it gets its own `discovered`
+   * then `fingerprinted` event pair and a minted `ConversionRequest`, same
+   * as any genuinely new or changed source. Anything that fails is
+   * retained (never deleted) and reported under `failures` with a real,
+   * accessible path to its evidence.
    */
   public async prepare(batchInput: unknown): Promise<PreparedBatch> {
     const batch = ingestBatchSchema.parse(batchInput);
@@ -161,16 +216,16 @@ export class IngestBatchCoordinator {
 
         staged = await provider.stage(locator, stagingRoot);
 
-        const existing = this.registry.findExact(staged.canonicalLocator, staged.rawSha256);
-        if (existing) {
-          // An exact prior ingestion already exists durably -- report it
-          // idempotently and leave the newly staged (redundant) copy in
-          // place; only the explicit cleanup methods below ever delete
-          // staged bytes.
-          reused.push({ sourceId: existing.source_id, sourceVersionId: existing.source_version_id });
-          continue;
-        }
+        // Coordinator-level defense in depth: enforce the per-source
+        // ceiling against the actual staged byte size regardless of what
+        // the provider itself already enforced.
+        validateBatchBytes([staged.byteSize]);
 
+        // Every completed staged copy counts toward the cumulative batch
+        // ceiling *before* any reuse decision is made -- reuse only skips
+        // creating new registry state, it never skips having consumed
+        // batch capacity to stage the (redundant) bytes in the first
+        // place.
         const projectedTotal = stagedBytesTotal + staged.byteSize;
         if (projectedTotal > MAX_BATCH_BYTES) {
           // These bytes were legitimately staged; retain them like any
@@ -181,6 +236,47 @@ export class IngestBatchCoordinator {
           );
         }
         stagedBytesTotal = projectedTotal;
+
+        const reusable = this.findReusableSourceVersion(staged.canonicalLocator, staged.rawSha256);
+        if (reusable) {
+          // An exact prior ingestion already durably exists -- report it
+          // idempotently and remove the redundant copy just staged so
+          // reruns never accumulate orphaned files. If that removal
+          // fails, fail closed: durably record the failure (retaining
+          // the un-removable path) rather than ever claiming clean reuse.
+          try {
+            await rm(staged.stagedPath, { force: true });
+          } catch (cleanupError) {
+            const cleanupMessage =
+              cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
+            const failedSourceId = `source:${randomUUID()}`;
+            const failedSourceVersionId = `source-version:${randomUUID()}`;
+            const reason =
+              `Matched existing durable evidence for source version ` +
+              `${reusable.sourceVersionId}, but the redundant staged copy at ` +
+              `${staged.stagedPath} could not be removed: ${cleanupMessage}`;
+            await this.appendTransition({
+              sourceId: failedSourceId,
+              sourceVersionId: failedSourceVersionId,
+              ingestId: batch.ingest_id,
+              fromStatus: null,
+              toStatus: "discovered",
+              detail: { locator, canonical_locator: staged.canonicalLocator },
+            });
+            await this.appendTransition({
+              sourceId: failedSourceId,
+              sourceVersionId: failedSourceVersionId,
+              ingestId: batch.ingest_id,
+              fromStatus: "discovered",
+              toStatus: "failed",
+              detail: { reason, staged_path: staged.stagedPath },
+            });
+            throw new Error(reason);
+          }
+
+          reused.push(reusable);
+          continue;
+        }
 
         const sourceId = `source:${randomUUID()}`;
         const sourceVersionId = `source-version:${randomUUID()}`;
@@ -303,10 +399,17 @@ export class IngestBatchCoordinator {
       );
     }
 
-    // Resolved and boundary-checked BEFORE the durable append: if this
-    // coordinator cannot legally delete `stagedPath`, it must not record a
-    // "converted" event promising that it did.
-    const ownedStagedPath = this.assertWithinStagingRoot(input.stagedPath);
+    // Resolved and ownership-checked BEFORE the durable append: if this
+    // coordinator cannot legally delete `stagedPath` -- because it falls
+    // outside the managed staging root, or does not match the canonical
+    // `staged_path` this exact source version's own registry history
+    // recorded -- it must not record a "converted" event promising that it
+    // did.
+    const ownedStagedPath = this.assertOwnedStagedPath({
+      sourceId: input.sourceId,
+      sourceVersionId: input.sourceVersionId,
+      stagedPath: input.stagedPath,
+    });
 
     const event = await this.appendTransition({
       sourceId: input.sourceId,
@@ -336,10 +439,17 @@ export class IngestBatchCoordinator {
     stagedPath: string;
     reason: string;
   }): Promise<RegistryEvent> {
-    // Resolved and boundary-checked BEFORE the durable append: if this
-    // coordinator cannot legally delete `stagedPath`, it must not record a
-    // "discarded" event promising that it did.
-    const ownedStagedPath = this.assertWithinStagingRoot(input.stagedPath);
+    // Resolved and ownership-checked BEFORE the durable append: if this
+    // coordinator cannot legally delete `stagedPath` -- because it falls
+    // outside the managed staging root, or does not match the canonical
+    // `staged_path` this exact source version's own registry history
+    // recorded -- it must not record a "discarded" event promising that it
+    // did.
+    const ownedStagedPath = this.assertOwnedStagedPath({
+      sourceId: input.sourceId,
+      sourceVersionId: input.sourceVersionId,
+      stagedPath: input.stagedPath,
+    });
 
     const event = await this.appendTransition({
       sourceId: input.sourceId,
@@ -363,6 +473,7 @@ export class IngestBatchCoordinator {
     toStatus: SourceStatus;
     detail: Record<string, unknown>;
   }): Promise<RegistryEvent> {
+    this.assertMatchesRegistryHistory(input.sourceId, input.sourceVersionId, input.fromStatus);
     this.assertLegalTransition(input.fromStatus, input.toStatus);
 
     const event: RegistryEvent = {
@@ -379,6 +490,136 @@ export class IngestBatchCoordinator {
 
     await this.registry.append(event);
     return event;
+  }
+
+  /**
+   * Finds the exact `(sourceId, sourceVersionId)`'s own latest recorded
+   * event, if any -- the sole source of truth for "what status is this
+   * source version actually in right now". A source version may share its
+   * `sourceId` with other versions across separate ingests of the same
+   * underlying document, so this always filters by the exact version id,
+   * never merely the source id.
+   */
+  private latestEventForVersion(sourceId: string, sourceVersionId: string): RegistryEvent | undefined {
+    const events = this.registry.eventsForSource(sourceId);
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const event = events[index]!;
+      if (event.source_version_id === sourceVersionId) {
+        return event;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Rejects a transition whose caller-claimed `fromStatus` disagrees with
+   * the exact source version's own actual latest recorded status. This is
+   * what makes every lifecycle transition registry-history-authoritative
+   * rather than merely caller-asserted: it closes the door on stale or
+   * replayed calls against a source version that has already legally
+   * advanced, on a wrong-source-version mixup, and on a caller inventing
+   * history that was never actually recorded (including claiming a source
+   * version was already fingerprinted when it has no recorded history at
+   * all).
+   */
+  private assertMatchesRegistryHistory(
+    sourceId: string,
+    sourceVersionId: string,
+    claimedFromStatus: SourceStatus | null,
+  ): void {
+    const latest = this.latestEventForVersion(sourceId, sourceVersionId);
+    const actualStatus: SourceStatus | null = latest ? latest.to_status : null;
+
+    if (actualStatus !== claimedFromStatus) {
+      const claimedText = claimedFromStatus === null ? "null" : `"${claimedFromStatus}"`;
+      const actualText = actualStatus === null ? "null" : `"${actualStatus}"`;
+      throw new Error(
+        `Registry history for source version "${sourceVersionId}" does not match the claimed prior status: ` +
+          `caller claimed fromStatus ${claimedText}, but the actual latest recorded status is ${actualText}`,
+      );
+    }
+  }
+
+  /**
+   * Resolves the *canonical* staged path this exact source version's own
+   * registry history actually recorded (from its `fingerprinted` event's
+   * `detail.staged_path`, which remains the authoritative record even after
+   * later events such as `converting` or `discarded` are appended). Never
+   * trusts a caller-supplied path at face value.
+   */
+  private findCanonicalStagedPath(sourceId: string, sourceVersionId: string): string {
+    const events = this.registry.eventsForSource(sourceId);
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const event = events[index]!;
+      if (event.source_version_id !== sourceVersionId) {
+        continue;
+      }
+      const stagedPath = event.detail.staged_path;
+      if (typeof stagedPath === "string" && stagedPath.length > 0) {
+        return stagedPath;
+      }
+    }
+    throw new Error(`No registry history records a staged_path for source version "${sourceVersionId}"`);
+  }
+
+  /**
+   * Requires a caller-supplied staged path to both fall within the managed
+   * staging root AND equal the canonical `staged_path` this exact source
+   * version's own registry history recorded, before any caller is allowed
+   * to append a durable event promising a delete or to actually perform
+   * one. This is what prevents one in-bound source's staged file from
+   * being used to delete another in-bound source's file, and prevents
+   * deleting a file that was never registered as staged at all.
+   */
+  private assertOwnedStagedPath(input: {
+    sourceId: string;
+    sourceVersionId: string;
+    stagedPath: string;
+  }): string {
+    const resolvedSupplied = this.assertWithinStagingRoot(input.stagedPath);
+
+    const canonicalStagedPath = this.findCanonicalStagedPath(input.sourceId, input.sourceVersionId);
+    const resolvedCanonical = path.resolve(canonicalStagedPath);
+
+    if (resolvedSupplied !== resolvedCanonical) {
+      throw new Error(
+        `Supplied staged path "${input.stagedPath}" does not match the canonical staged_path recorded ` +
+          `for source version "${input.sourceVersionId}"`,
+      );
+    }
+
+    return resolvedSupplied;
+  }
+
+  /**
+   * Finds an existing source version whose exact canonical locator and raw
+   * SHA-256 already appear in the durable registry, but only reports it as
+   * reusable when that source version's own actual *latest* recorded
+   * status represents durable converted evidence
+   * (`REUSE_ELIGIBLE_STATUSES`). Reaching `fingerprinted` alone is not
+   * enough: a match still sitting at `fingerprinted` (or any other
+   * non-durable status such as `converting`, `needs-review`, `failed`, or
+   * `discarded`) must go through conversion like any other source.
+   */
+  private findReusableSourceVersion(
+    canonicalLocator: string,
+    rawSha256: string,
+  ): { sourceId: string; sourceVersionId: string } | undefined {
+    for (const event of this.registry.allEvents()) {
+      if (
+        event.to_status !== "fingerprinted" ||
+        event.detail.canonical_locator !== canonicalLocator ||
+        event.detail.raw_sha256 !== rawSha256
+      ) {
+        continue;
+      }
+
+      const latest = this.latestEventForVersion(event.source_id, event.source_version_id);
+      if (latest && REUSE_ELIGIBLE_STATUSES.has(latest.to_status)) {
+        return { sourceId: event.source_id, sourceVersionId: event.source_version_id };
+      }
+    }
+    return undefined;
   }
 
   private assertLegalTransition(fromStatus: SourceStatus | null, toStatus: SourceStatus): void {
