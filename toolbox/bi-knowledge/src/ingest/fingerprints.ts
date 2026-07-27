@@ -32,7 +32,7 @@ export function normalizeExtractedText(text: string): string {
 export function simHash64(text: string): string {
   const normalized = normalizeExtractedText(text);
   const tokens = normalized.match(TOKEN_RE) ?? [];
-  const vector = new Int16Array(64);
+  const vector = Array<number>(64).fill(0);
 
   for (const token of tokens) {
     const tokenHash = tokenDigest(token);

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, test } from "bun:test";
 
-import { JsonlIngestRegistry } from "../src/ingest/registry.js";
+import { JsonlIngestRegistry, jsonlIngestRegistryIo } from "../src/ingest/registry.js";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -86,6 +86,44 @@ describe("JSONL ingest registry", () => {
       expect(registry.allEvents()).toHaveLength(2);
       expect(registry.allEvents()[0]?.event_id).toBe("event:66666666-6666-4666-8666-666666666666");
     } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("does not update in-memory state when close fails", async () => {
+    const root = await makeScratchDir("ingest-registry-close-failure");
+    const registryPath = path.join(root, "sources.jsonl");
+    const registry = await JsonlIngestRegistry.open(registryPath);
+    const originalOpenAppend = jsonlIngestRegistryIo.openAppend;
+
+    jsonlIngestRegistryIo.openAppend = async () => ({
+      write: async () => {},
+      sync: async () => {},
+      close: async () => {
+        throw new Error("close failed");
+      },
+    });
+
+    try {
+      await expect(
+        registry.append({
+          schema_version: "1.0",
+          event_id: "event:cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          recorded_at: "2026-07-27T13:00:00.000Z",
+          source_id: "source:dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          source_version_id: "source-version:eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          ingest_id: "ingest:ffffffff-ffff-4fff-8fff-ffffffffffff",
+          from_status: null,
+          to_status: "failed",
+          detail: {
+            canonical_locator: "C:\\wiki\\broken.pdf",
+            raw_sha256: "d".repeat(64),
+          },
+        }),
+      ).rejects.toThrow("close failed");
+      expect(registry.allEvents()).toHaveLength(0);
+    } finally {
+      jsonlIngestRegistryIo.openAppend = originalOpenAppend;
       await rm(root, { recursive: true, force: true });
     }
   });

@@ -54,4 +54,10 @@ describe("ingest fingerprints", () => {
     expect(() => simHashDistance("simhash64:v1:too-short", valid)).toThrow();
     expect(() => simHashDistance(valid, "simhash64:v1:too-short")).toThrow();
   });
+
+  test("keeps repeated tokens stable past the 16-bit range", () => {
+    const single = simHash64("alpha");
+    const repeated = simHash64(Array.from({ length: 32_768 }, () => "alpha").join(" "));
+    expect(repeated).toBe(single);
+  });
 });

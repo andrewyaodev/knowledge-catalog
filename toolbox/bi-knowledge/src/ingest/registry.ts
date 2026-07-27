@@ -5,6 +5,29 @@ import { createInterface } from "node:readline";
 
 import { registryEventSchema, type RegistryEvent } from "./contracts.js";
 
+type AppendHandle = {
+  write(text: string): Promise<void>;
+  sync(): Promise<void>;
+  close(): Promise<void>;
+};
+
+export const jsonlIngestRegistryIo = {
+  async openAppend(filePath: string): Promise<AppendHandle> {
+    const handle = await open(filePath, "a");
+    return {
+      async write(text: string): Promise<void> {
+        await handle.write(text, undefined, "utf8");
+      },
+      async sync(): Promise<void> {
+        await handle.sync();
+      },
+      async close(): Promise<void> {
+        await handle.close();
+      },
+    };
+  },
+};
+
 export class JsonlIngestRegistry {
   static async open(filePath: string): Promise<JsonlIngestRegistry> {
     await mkdir(path.dirname(filePath), { recursive: true });
@@ -40,26 +63,26 @@ export class JsonlIngestRegistry {
   private readonly eventsBySourceId = new Map<string, RegistryEvent[]>();
   private readonly eventsBySourceVersionId = new Map<string, RegistryEvent[]>();
   private readonly eventsByCanonicalLocator = new Map<string, RegistryEvent[]>();
-  private readonly eventsByRawSha256 = new Map<string, RegistryEvent[]>();
 
   private constructor(private readonly filePath: string) {}
 
   async append(event: RegistryEvent): Promise<void> {
     const validated = registryEventSchema.parse(event);
-    const handle = await open(this.filePath, "a");
+    const handle = await jsonlIngestRegistryIo.openAppend(this.filePath);
 
     try {
-      await handle.write(`${JSON.stringify(validated)}\n`, undefined, "utf8");
+      await handle.write(`${JSON.stringify(validated)}\n`);
       await handle.sync();
-      this.addEvent(validated);
     } finally {
       await handle.close();
     }
+
+    this.addEvent(validated);
   }
 
   findExact(canonicalLocator: string, rawSha256: string): RegistryEvent | undefined {
     const bucket = this.eventsByCanonicalLocator.get(canonicalLocator);
-    return bucket?.find((event) => extractCanonicalLocator(event) === canonicalLocator && extractRawSha256(event) === rawSha256);
+    return bucket?.find((event) => event.detail.raw_sha256 === rawSha256);
   }
 
   eventsForSource(sourceId: string): readonly RegistryEvent[] {
@@ -79,11 +102,6 @@ export class JsonlIngestRegistry {
     if (canonicalLocator) {
       this.pushIndex(this.eventsByCanonicalLocator, canonicalLocator, event);
     }
-
-    const rawSha256 = extractRawSha256(event);
-    if (rawSha256) {
-      this.pushIndex(this.eventsByRawSha256, rawSha256, event);
-    }
   }
 
   private pushIndex(index: Map<string, RegistryEvent[]>, key: string, event: RegistryEvent): void {
@@ -99,10 +117,5 @@ export class JsonlIngestRegistry {
 
 function extractCanonicalLocator(event: RegistryEvent): string {
   const value = event.detail.canonical_locator;
-  return typeof value === "string" ? value : "";
-}
-
-function extractRawSha256(event: RegistryEvent): string {
-  const value = event.detail.raw_sha256;
   return typeof value === "string" ? value : "";
 }
