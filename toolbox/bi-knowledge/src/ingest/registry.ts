@@ -1,0 +1,108 @@
+import { createReadStream } from "node:fs";
+import { mkdir, open, access } from "node:fs/promises";
+import path from "node:path";
+import { createInterface } from "node:readline";
+
+import { registryEventSchema, type RegistryEvent } from "./contracts.js";
+
+export class JsonlIngestRegistry {
+  static async open(filePath: string): Promise<JsonlIngestRegistry> {
+    await mkdir(path.dirname(filePath), { recursive: true });
+    const registry = new JsonlIngestRegistry(filePath);
+
+    try {
+      await access(filePath);
+    } catch {
+      return registry;
+    }
+
+    const reader = createInterface({
+      input: createReadStream(filePath, { encoding: "utf8" }),
+      crlfDelay: Infinity,
+    });
+
+    try {
+      for await (const line of reader) {
+        if (!line.trim()) {
+          continue;
+        }
+
+        registry.addEvent(registryEventSchema.parse(JSON.parse(line)));
+      }
+    } finally {
+      reader.close();
+    }
+
+    return registry;
+  }
+
+  private readonly events: RegistryEvent[] = [];
+  private readonly eventsBySourceId = new Map<string, RegistryEvent[]>();
+  private readonly eventsBySourceVersionId = new Map<string, RegistryEvent[]>();
+  private readonly eventsByCanonicalLocator = new Map<string, RegistryEvent[]>();
+  private readonly eventsByRawSha256 = new Map<string, RegistryEvent[]>();
+
+  private constructor(private readonly filePath: string) {}
+
+  async append(event: RegistryEvent): Promise<void> {
+    const validated = registryEventSchema.parse(event);
+    const handle = await open(this.filePath, "a");
+
+    try {
+      await handle.write(`${JSON.stringify(validated)}\n`, undefined, "utf8");
+      await handle.sync();
+      this.addEvent(validated);
+    } finally {
+      await handle.close();
+    }
+  }
+
+  findExact(canonicalLocator: string, rawSha256: string): RegistryEvent | undefined {
+    const bucket = this.eventsByCanonicalLocator.get(canonicalLocator);
+    return bucket?.find((event) => extractCanonicalLocator(event) === canonicalLocator && extractRawSha256(event) === rawSha256);
+  }
+
+  eventsForSource(sourceId: string): readonly RegistryEvent[] {
+    return this.eventsBySourceId.get(sourceId)?.slice() ?? [];
+  }
+
+  allEvents(): readonly RegistryEvent[] {
+    return this.events.slice();
+  }
+
+  private addEvent(event: RegistryEvent): void {
+    this.events.push(event);
+    this.pushIndex(this.eventsBySourceId, event.source_id, event);
+    this.pushIndex(this.eventsBySourceVersionId, event.source_version_id, event);
+
+    const canonicalLocator = extractCanonicalLocator(event);
+    if (canonicalLocator) {
+      this.pushIndex(this.eventsByCanonicalLocator, canonicalLocator, event);
+    }
+
+    const rawSha256 = extractRawSha256(event);
+    if (rawSha256) {
+      this.pushIndex(this.eventsByRawSha256, rawSha256, event);
+    }
+  }
+
+  private pushIndex(index: Map<string, RegistryEvent[]>, key: string, event: RegistryEvent): void {
+    const bucket = index.get(key);
+    if (bucket) {
+      bucket.push(event);
+      return;
+    }
+
+    index.set(key, [event]);
+  }
+}
+
+function extractCanonicalLocator(event: RegistryEvent): string {
+  const value = event.detail.canonical_locator;
+  return typeof value === "string" ? value : "";
+}
+
+function extractRawSha256(event: RegistryEvent): string {
+  const value = event.detail.raw_sha256;
+  return typeof value === "string" ? value : "";
+}
