@@ -31,6 +31,18 @@ import type { JsonlIngestRegistry } from "./registry.js";
  * `from_status`/`to_status` pair is not listed here. The very first event of
  * a source version is a special case handled separately: its `from_status`
  * is `null` and the only legal `to_status` is `"discovered"`.
+ *
+ * Intentional design note: `fingerprinted` and `converting` deliberately do
+ * NOT list `discarded` as a legal `to_status`. A source version that is
+ * merely staged (`fingerprinted`) or actively being converted (`converting`)
+ * cannot be discarded/cleaned up -- only a source version that has reached a
+ * terminal or paused outcome (`converted`, `needs-review`, `failed`,
+ * `deferred`, `promotion-proposed`) can be. This prevents `ingest-cleanup`
+ * from ever deleting staged bytes that an in-flight conversion could still
+ * be reading, or from discarding a source version that has not yet had a
+ * chance to fail or succeed. Do not widen either of these two lists to add
+ * `discarded` without an explicit, reviewed change to the approved lifecycle
+ * design -- see `isLegalTransition`'s non-regression test coverage.
  */
 const allowedTransitions: Readonly<Record<SourceStatus, readonly SourceStatus[]>> = {
   discovered: ["fingerprinted", "failed"],
@@ -38,13 +50,29 @@ const allowedTransitions: Readonly<Record<SourceStatus, readonly SourceStatus[]>
   "already-ingested": ["promotion-proposed", "deferred"],
   converting: ["converted", "needs-review", "failed"],
   converted: ["promotion-proposed", "deferred", "discarded"],
-  "needs-review": ["converting", "deferred", "discarded"],
+  "needs-review": ["converting", "promotion-proposed", "deferred", "discarded"],
   failed: ["converting", "discarded"],
   "promotion-proposed": ["promoted", "deferred", "discarded"],
   promoted: [],
   deferred: ["promotion-proposed", "discarded"],
   discarded: [],
 };
+
+/**
+ * Pure legality check for a single durable status transition, shared by
+ * `IngestBatchCoordinator.assertLegalTransition` (which throws) and by any
+ * external reader -- such as `ingest-validate`'s evidence-graph validator --
+ * that needs to replay and validate a source version's recorded history
+ * without duplicating this transition table. `fromStatus === null` means
+ * "this is the very first event for the source version", whose only legal
+ * `toStatus` is `"discovered"`.
+ */
+export function isLegalTransition(fromStatus: SourceStatus | null, toStatus: SourceStatus): boolean {
+  if (fromStatus === null) {
+    return toStatus === "discovered";
+  }
+  return allowedTransitions[fromStatus].includes(toStatus);
+}
 
 /**
  * Statuses that represent durable evidence a source version was actually
@@ -302,6 +330,19 @@ export class IngestBatchCoordinator {
             mime_type: staged.mimeType,
             extension: staged.extension,
             staged_path: staged.stagedPath,
+            // Optional provenance fields (backward compatible: absent on registries written
+            // before real HTTPS/Azure DevOps providers existed). `cli.ts`'s
+            // `buildFinalizeMetadata` reads these to populate the envelope's `provider` block
+            // with the actual staging provider's identity instead of assuming `local`.
+            provider_kind: locator.kind,
+            original_locator: staged.originalLocator,
+            provider_item_id: staged.providerItemId,
+            repository: staged.repository,
+            ref_or_commit: staged.refOrCommit,
+            git_object_id: staged.gitObjectId,
+            etag: staged.etag,
+            last_modified: staged.lastModified,
+            source_date: staged.sourceDate,
           },
         });
 
@@ -352,6 +393,29 @@ export class IngestBatchCoordinator {
       fromStatus: input.fromStatus,
       toStatus: "failed",
       detail: { reason: input.reason },
+    });
+  }
+
+  /**
+   * Records that an accepted source version has durably been proposed for
+   * governed-domain promotion. This is the authoritative lifecycle
+   * counterpart to `ingest-propose` writing its proposal/review files to
+   * disk -- callers should append this event only after those files have
+   * themselves durably succeeded, and only for source versions the proposal
+   * actually accepted. Retrying with the exact same already-recorded
+   * `fromStatus` is refused (idempotent no-op is the caller's
+   * responsibility to detect via the registry before calling this again),
+   * since `"promotion-proposed" -> "promotion-proposed"` is not a legal
+   * transition.
+   */
+  public async markPromotionProposed(input: TransitionInput): Promise<RegistryEvent> {
+    return this.appendTransition({
+      sourceId: input.sourceId,
+      sourceVersionId: input.sourceVersionId,
+      ingestId: input.ingestId,
+      fromStatus: input.fromStatus,
+      toStatus: "promotion-proposed",
+      detail: {},
     });
   }
 
@@ -668,7 +732,7 @@ export class IngestBatchCoordinator {
       return;
     }
 
-    if (!allowedTransitions[fromStatus].includes(toStatus)) {
+    if (!isLegalTransition(fromStatus, toStatus)) {
       throw new Error(`Illegal transition: "${fromStatus}" -> "${toStatus}" is not permitted`);
     }
   }

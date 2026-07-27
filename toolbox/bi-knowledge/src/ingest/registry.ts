@@ -93,6 +93,19 @@ export class JsonlIngestRegistry {
     return this.eventsBySourceId.get(sourceId)?.slice() ?? [];
   }
 
+  /**
+   * All events recorded for the exact source version `sourceVersionId`, in
+   * append order, regardless of which source id recorded them. Unlike
+   * {@link eventsForSource}, this needs no source id up front -- useful for
+   * callers such as `ingest-validate`'s evidence-graph validator that only
+   * have a bare source version id in hand (for example from a promotion
+   * review's `source_version_ids`) and must replay that version's full
+   * history to check it.
+   */
+  eventsForSourceVersion(sourceVersionId: string): readonly RegistryEvent[] {
+    return this.eventsBySourceVersionId.get(sourceVersionId)?.slice() ?? [];
+  }
+
   allEvents(): readonly RegistryEvent[] {
     return this.events.slice();
   }

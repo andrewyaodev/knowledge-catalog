@@ -149,6 +149,22 @@ Validate stage in `azure-pipelines.yml` runs it after governed validation; the
 Publish stage still publishes only governed Wiki/catalog/report artifacts —
 CI never publishes ingest drafts.
 
+`ingest-prepare`'s manifest supports Local, HTTPS, Azure DevOps Git, and Azure
+DevOps Wiki sources. Non-local sources require a matching, explicit
+`provider_config` section (HTTPS allowed hosts; ADO allowed
+organization/project/repository/path/ref scopes) — a source whose provider
+has no matching config in `provider_config` fails closed before any network
+call or authentication attempt. Allowlists are never derived from a source's
+own locator.
+
+`ingest-cleanup` only discards a source version that has reached a terminal or
+paused status (`converted`, `needs-review`, `failed`, `deferred`, or
+`promotion-proposed`). A source version that is only staged
+(`fingerprinted`) or actively converting (`converting`) cannot be discarded —
+this is intentional, so cleanup never deletes staged bytes an in-flight
+conversion could still be reading. Re-run `ingest-cleanup` once the source
+version reaches a terminal or paused status.
+
 Operator flow:
 
 1. create a batch manifest;

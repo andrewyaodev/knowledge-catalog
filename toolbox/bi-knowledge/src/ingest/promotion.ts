@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, realpath, rename, rm, writeFile } from "node:
 import path from "node:path";
 
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { z } from "zod";
 
 import { pageFrontmatterSchema, type PageFrontmatter, type SectionName } from "../contracts.js";
 import { scanUnsafeContent } from "../safety.js";
@@ -109,6 +110,48 @@ export interface PromotionValidationResult {
 }
 
 /**
+ * The authoritative, on-disk contract for a persisted `*.review.json`
+ * file. This is intentionally owned by this module (not the CLI, which
+ * only reads/writes proposal files but never invents their shape) so
+ * every consumer -- `ingest-propose`'s idempotent-retry detection,
+ * `ingest-validate`'s evidence-graph reconciliation, and any future
+ * tooling -- parses exactly the same schema `buildPromotionProposal`
+ * itself writes.
+ */
+export const promotableSectionSchema = z.enum(["concepts", "processes", "rules", "events"]);
+export const promotionProviderStatusSchema = z.enum([
+  "verified",
+  "provider_changed",
+  "provider_unavailable",
+  "provider_unverifiable",
+]);
+
+export const persistedDuplicateDecisionSchema = z.strictObject({
+  source_id: z.string(),
+  kind: z.enum(["already-ingested", "new-version", "format-variant", "possible-duplicate"]),
+  evidence: z.array(z.string()),
+  sim_hash_distance: z.number().nullable(),
+  human_classification: z.string().nullable(),
+});
+
+export const promotionReviewDocumentSchema = z.strictObject({
+  schema_version: z.literal("1.0"),
+  ingest_id: z.string(),
+  domain_id: z.string(),
+  section: promotableSectionSchema,
+  knowledge_id: z.string(),
+  source_reference_knowledge_ids: z.array(z.string()),
+  source_version_ids: z.array(z.string()),
+  duplicate_decisions: z.array(persistedDuplicateDecisionSchema),
+  provider_status: promotionProviderStatusSchema,
+  warnings: z.array(z.string()),
+  uncertainties: z.array(z.string()),
+  owner: z.string(),
+  reviewer_group: z.array(z.string()),
+  proposed_at: z.string(),
+});
+
+/**
  * An injectable seam over the small set of filesystem operations
  * `buildPromotionProposal` performs when writing a proposal set. Callers
  * (in particular, tests) may supply a partial override -- for example to
@@ -163,15 +206,71 @@ const PROMOTABLE_SECTIONS: readonly PromotableSection[] = ["concepts", "processe
  * source's very first proposal remains possible before/without an
  * explicit `needs-review` transition being recorded.
  */
-const PROMOTION_ELIGIBLE_STATUSES: ReadonlySet<SourceStatus> = new Set([
+export const PROMOTION_ELIGIBLE_STATUSES: ReadonlySet<SourceStatus> = new Set([
   "needs-review",
   "already-ingested",
   "converted",
 ]);
 
-function idSuffix(knowledgeId: string): string {
+export function idSuffix(knowledgeId: string): string {
   const colonIndex = knowledgeId.indexOf(":");
   return colonIndex === -1 ? knowledgeId : knowledgeId.slice(colonIndex + 1);
+}
+
+export interface ProposalPaths {
+  ingestRoot: string;
+  sectionDir: string;
+  reviewDir: string;
+  referencesDir: string;
+  proposedPath: string;
+  reviewPath: string;
+  referencePaths: readonly string[];
+}
+
+/**
+ * Computes the exact, deterministic on-disk paths a proposal for
+ * `knowledgeId` resolves to, without touching the filesystem.
+ * `buildPromotionProposal` itself resolves paths through this function
+ * so that any caller needing to detect an *idempotent retry* of an
+ * already-written proposal -- before deciding whether it is even safe to
+ * call `buildPromotionProposal` again, which refuses to overwrite an
+ * existing proposal file -- can compute the identical paths without
+ * duplicating this path-construction logic.
+ */
+export function resolveProposalPaths(input: {
+  repositoryRoot: string;
+  ingestId: string;
+  domainId: string;
+  section: PromotableSection;
+  knowledgeId: string;
+  sourceKnowledgeIdsInOrder: readonly string[];
+}): ProposalPaths {
+  const ingestRoot = path.join(input.repositoryRoot, "ingest");
+  const proposedPagesRoot = path.join(
+    ingestRoot,
+    "batches",
+    idSuffix(input.ingestId),
+    "promotion",
+    "proposed-pages",
+  );
+  const sectionDir = path.join(proposedPagesRoot, "domains", input.domainId, input.section);
+  const referencesDir = path.join(proposedPagesRoot, "references");
+  const reviewDir = path.join(proposedPagesRoot, "domains", input.domainId, "review", input.section);
+
+  const pageFileName = `${idSuffix(input.knowledgeId)}.md`;
+  const reviewFileName = `${idSuffix(input.knowledgeId)}.review.json`;
+
+  return {
+    ingestRoot,
+    sectionDir,
+    reviewDir,
+    referencesDir,
+    proposedPath: path.join(sectionDir, pageFileName),
+    reviewPath: path.join(reviewDir, reviewFileName),
+    referencePaths: input.sourceKnowledgeIdsInOrder.map((knowledgeId) =>
+      path.join(referencesDir, `${idSuffix(knowledgeId)}.md`),
+    ),
+  };
 }
 
 /**
@@ -182,7 +281,7 @@ function idSuffix(knowledgeId: string): string {
  * exist yet -- proposal paths routinely don't, since this module creates
  * them -- only a genuine I/O error other than `ENOENT` propagates.
  */
-async function resolveNearestExistingRealPath(candidate: string): Promise<string> {
+export async function resolveNearestExistingRealPath(candidate: string): Promise<string> {
   let current = candidate;
   for (;;) {
     try {
@@ -212,7 +311,7 @@ async function resolveNearestExistingRealPath(candidate: string): Promise<string
  * outside the managed root: a purely syntactic check can never see that,
  * because `path.resolve` never touches the filesystem.
  */
-async function assertWithinRoot(candidatePath: string, root: string, label: string): Promise<void> {
+export async function assertWithinRoot(candidatePath: string, root: string, label: string): Promise<void> {
   const resolvedRoot = path.resolve(root);
   const resolved = path.resolve(candidatePath);
   const relative = path.relative(resolvedRoot, resolved);
@@ -656,27 +755,19 @@ export async function buildPromotionProposal(
     }
   }
 
-  const ingestRoot = path.join(input.repositoryRoot, "ingest");
-  const proposedPagesRoot = path.join(
-    ingestRoot,
-    "batches",
-    idSuffix(input.ingestId),
-    "promotion",
-    "proposed-pages",
-  );
-  const sectionDir = path.join(proposedPagesRoot, "domains", input.domainId, input.section);
-  const referencesDir = path.join(proposedPagesRoot, "references");
-  const reviewDir = path.join(proposedPagesRoot, "domains", input.domainId, "review", input.section);
-
-  const pageFileName = `${idSuffix(page.knowledge_id)}.md`;
-  const reviewFileName = `${idSuffix(page.knowledge_id)}.review.json`;
-  const proposedPath = path.join(sectionDir, pageFileName);
-  const reviewPath = path.join(reviewDir, reviewFileName);
-
   const referenceBySourceId = new Map(parsedReferences.map((reference) => [reference.knowledge_id, reference]));
-  const orderedReferencePaths = page.sources.map((sourceId) =>
-    path.join(referencesDir, `${idSuffix(referenceBySourceId.get(sourceId)!.knowledge_id)}.md`),
-  );
+
+  const { ingestRoot, sectionDir, reviewDir, proposedPath, reviewPath, referencePaths: orderedReferencePaths } =
+    resolveProposalPaths({
+      repositoryRoot: input.repositoryRoot,
+      ingestId: input.ingestId,
+      domainId: input.domainId,
+      section: input.section,
+      knowledgeId: page.knowledge_id,
+      sourceKnowledgeIdsInOrder: page.sources,
+    });
+  const pageFileName = path.basename(proposedPath);
+  const reviewFileName = path.basename(reviewPath);
 
   await assertWithinRoot(proposedPath, ingestRoot, "proposal page file");
   await assertWithinRoot(reviewPath, ingestRoot, "proposal review file");

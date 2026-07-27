@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { runCli } from "../src/cli.js";
+import { runCli, type CliDependencies } from "../src/cli.js";
 
 const INGEST_ID = "ingest:11111111-1111-4111-8111-111111111111";
 
@@ -23,6 +23,20 @@ async function invokeCli(args: readonly string[]): Promise<CliResult> {
   return { code, stdout, stderr };
 }
 
+async function invokeCliWithDeps(
+  args: readonly string[],
+  deps: CliDependencies,
+): Promise<CliResult> {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const code = await runCli(
+    ["node", "cli", ...args],
+    { stdout: (line) => stdout.push(line), stderr: (line) => stderr.push(line) },
+    deps,
+  );
+  return { code, stdout, stderr };
+}
+
 function jsonOutput(result: CliResult): any {
   return JSON.parse(result.stdout.join("\n"));
 }
@@ -38,6 +52,26 @@ async function withTempRoot<T>(run: (root: string) => Promise<T>): Promise<T> {
 
 async function assertExists(candidate: string): Promise<void> {
   await access(candidate);
+}
+
+async function assertMissing(candidate: string): Promise<void> {
+  await expect(access(candidate)).rejects.toBeTruthy();
+}
+
+async function registryEvents(root: string): Promise<any[]> {
+  const raw = await readFile(path.join(root, "registry.jsonl"), "utf8");
+  return raw
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => JSON.parse(line));
+}
+
+async function eventsFor(root: string, sourceVersionId: string, toStatus: string): Promise<any[]> {
+  const events = await registryEvents(root);
+  return events.filter(
+    (event) => event.source_version_id === sourceVersionId && event.to_status === toStatus,
+  );
 }
 
 function manifestYaml(sourcePath: string): string {
@@ -236,10 +270,136 @@ describe("ingest CLI", () => {
         expect(referencePath.split(path.sep)).toContain("ingest");
       }
 
+      // A durably successful propose must append an authoritative promotion-proposed
+      // lifecycle event for every accepted source version -- the review package alone
+      // is not sufficient; the registry must reflect that promotion was proposed.
+      const proposedEvents = await eventsFor(root, sourceVersionId, "promotion-proposed");
+      expect(proposedEvents).toHaveLength(1);
+      expect(proposedEvents[0].from_status).toBe("converted");
+
       const validateResult = await invokeCli(["ingest-validate", "--source", root]);
       expect(validateResult.code).toBe(0);
       const validated = jsonOutput(validateResult);
-      expect(validated).toEqual({ valid: true, issues: [] });
+      expect(validated).toEqual({ valid: true, incomplete: false, issues: [] });
+    });
+  });
+
+  test("ingest-propose is retry-safe: re-running the exact already-written proposal does not duplicate or corrupt promotion-proposed state", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "escalation-policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody =
+        "# Escalation Policy\n\nWhen a support case exceeds the approved SLA threshold it must escalate to Tier 2.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepareResult = await invokeCli([
+        "ingest-prepare",
+        "--manifest",
+        manifestPath,
+        "--workspace",
+        root,
+      ]);
+      const prepared = jsonOutput(prepareResult);
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Support case escalation policy describing SLA thresholds and Tier 2 handoff.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      await invokeCli(["ingest-finalize", "--submission", submissionPath, "--workspace", root]);
+
+      const domainId = "support-ops";
+      await mkdir(path.join(root, "domains", domainId), { recursive: true });
+      await writeFile(
+        path.join(root, "domains", domainId, "domain.yaml"),
+        ["reviewers:", "  - reviewer.a@example.com", "  - reviewer.b@example.com"].join("\n"),
+        "utf8",
+      );
+
+      const proposalPath = path.join(root, "proposal.json");
+      await writeFile(
+        proposalPath,
+        JSON.stringify({
+          ingest_id: INGEST_ID,
+          domain_id: domainId,
+          section: "concepts",
+          page: {
+            type: "business-concept",
+            title: "Escalated case",
+            description: "Defines when a support case enters escalation for Tier 2 handling.",
+            knowledge_id: "support.concept.escalated-case",
+            owner: "owner@example.com",
+            last_reviewed: "2026-07-27",
+            tags: ["support", "escalation"],
+            related: [],
+            sources: [sourceId],
+            aliases: [],
+          },
+          body: "# Escalated case\n\nA case is escalated once it exceeds the approved SLA threshold.",
+          evidence: {
+            provider_status: "verified",
+            warnings: [],
+            uncertainties: [],
+            duplicate_decisions: [],
+          },
+          source_references: [
+            {
+              type: "source-reference",
+              title: "Source reference for escalation policy",
+              description: "Accepted evidence captured for this source during ingest.",
+              knowledge_id: sourceId,
+              owner: "owner@example.com",
+              last_reviewed: "2026-07-27",
+              tags: ["support", "source"],
+              related: [],
+              sources: [],
+              aliases: [],
+              source_url: "https://dev.azure.com/example/example/_git/example?path=/escalation-policy.md",
+              captured_on: "2026-07-27",
+              classification: "Internal",
+            },
+          ],
+          accepted_snapshots: [{ source_id: sourceId, source_version_id: sourceVersionId }],
+        }),
+        "utf8",
+      );
+
+      const firstPropose = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPath,
+        "--workspace",
+        root,
+      ]);
+      expect(firstPropose.code).toBe(0);
+
+      const secondPropose = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPath,
+        "--workspace",
+        root,
+      ]);
+      expect(secondPropose.code).toBe(0);
+      expect(jsonOutput(secondPropose)).toEqual(jsonOutput(firstPropose));
+
+      const proposedEvents = await eventsFor(root, sourceVersionId, "promotion-proposed");
+      expect(proposedEvents).toHaveLength(1);
     });
   });
 
@@ -247,7 +407,7 @@ describe("ingest CLI", () => {
     await withTempRoot(async (root) => {
       const result = await invokeCli(["ingest-validate", "--source", root]);
       expect(result.code).toBe(0);
-      expect(jsonOutput(result)).toEqual({ valid: true, issues: [] });
+      expect(jsonOutput(result)).toEqual({ valid: true, incomplete: false, issues: [] });
     });
   });
 
@@ -303,10 +463,641 @@ describe("ingest CLI", () => {
       expect(validateResult.code).toBe(1);
       const validated = jsonOutput(validateResult);
       expect(validated.valid).toBe(false);
+      // The registry reached a settled ("converted") state for this source
+      // version, so this is a genuine evidence defect, not an in-progress
+      // batch; incomplete/valid are independent axes.
+      expect(validated.incomplete).toBe(false);
       expect(validated.issues.length).toBeGreaterThan(0);
       expect(
-        validated.issues.some((issue: string) => issue.includes("Missing markdown snapshot")),
+        validated.issues.some((issue: any) => issue.code === "missing-markdown-snapshot"),
       ).toBe(true);
+    });
+  });
+
+  test("ingest-validate reports incomplete (not valid) for a batch that has only reached fingerprinted", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "draft.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      await writeFile(sourcePath, "# Draft\n\nNot yet converted.\n", "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepareResult = await invokeCli([
+        "ingest-prepare",
+        "--manifest",
+        manifestPath,
+        "--workspace",
+        root,
+      ]);
+      expect(prepareResult.code).toBe(0);
+
+      // No source version here has reached a settled status yet -- an
+      // in-progress batch must never be reported as fully valid.
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+      expect(validated.valid).toBe(false);
+      expect(validated.incomplete).toBe(true);
+    });
+  });
+
+  test("ingest-validate reports a structured issue instead of crashing on a malformed registry", async () => {
+    await withTempRoot(async (root) => {
+      await mkdir(path.join(root, "ingest"), { recursive: true });
+      await writeFile(path.join(root, "registry.jsonl"), "not-json{{{\n", "utf8");
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      expect(validateResult.stderr).toEqual([]);
+      const validated = jsonOutput(validateResult);
+      expect(validated.valid).toBe(false);
+      expect(validated.issues.some((issue: any) => issue.code === "invalid-registry")).toBe(true);
+    });
+  });
+
+  test("ingest-validate flags an orphan envelope with no matching registry history", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody = "# Policy\n\nBaseline evidence for the orphan-envelope test.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Baseline evidence used to fabricate an orphaned snapshot pair.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      const finalizeResult = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        submissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(finalizeResult.code).toBe(0);
+      const finalized = jsonOutput(finalizeResult);
+
+      // Fabricate an orphan snapshot: copy the real, hash-consistent
+      // envelope + markdown pair verbatim into a brand-new snapshot
+      // directory, re-keyed to ids that never appear in the registry.
+      const orphanSourceId = "source:99999999-9999-4999-8999-999999999999";
+      const orphanSourceVersionId = "source-version:88888888-8888-4888-8888-888888888888";
+      const orphanDir = path.join(
+        root,
+        "ingest",
+        "snapshots",
+        "99999999-9999-4999-8999-999999999999",
+        "88888888-8888-4888-8888-888888888888",
+      );
+      await mkdir(orphanDir, { recursive: true });
+      const realEnvelope = JSON.parse(await readFile(finalized.envelope_path, "utf8"));
+      const orphanEnvelope = {
+        ...realEnvelope,
+        source_id: orphanSourceId,
+        source_version_id: orphanSourceVersionId,
+      };
+      await writeFile(
+        path.join(orphanDir, "envelope.json"),
+        JSON.stringify(orphanEnvelope, null, 2),
+        "utf8",
+      );
+      await writeFile(path.join(orphanDir, "converted.md"), markdownBody, "utf8");
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+      expect(validated.issues.some((issue: any) => issue.code === "orphan-envelope")).toBe(true);
+    });
+  });
+
+  test("ingest-validate flags a converted source version missing its conversion report", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody = "# Policy\n\nEvidence for the missing-report test.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Evidence used to exercise the missing conversion report check.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      const finalizeResult = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        submissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(finalizeResult.code).toBe(0);
+      const finalized = jsonOutput(finalizeResult);
+
+      await rm(finalized.report_path, { force: true });
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+      expect(
+        validated.issues.some((issue: any) => issue.code === "converted-missing-report"),
+      ).toBe(true);
+    });
+  });
+
+  test("ingest-validate flags a converted source version missing its envelope entirely", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody = "# Policy\n\nEvidence for the missing-envelope test.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Evidence used to exercise the missing conversion envelope check.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      const finalizeResult = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        submissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(finalizeResult.code).toBe(0);
+      const finalized = jsonOutput(finalizeResult);
+
+      await rm(finalized.envelope_path, { force: true });
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+      expect(
+        validated.issues.some((issue: any) => issue.code === "converted-missing-envelope"),
+      ).toBe(true);
+    });
+  });
+
+  test("ingest-validate flags an illegal registry transition discovered during replay", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody = "# Policy\n\nEvidence for the illegal-transition test.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Evidence used to exercise the illegal-transition replay check.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      const finalizeResult = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        submissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(finalizeResult.code).toBe(0);
+
+      // Hand-corrupt the registry: "converted" -> "converting" is not a
+      // legal transition (converted only leads to promotion-proposed,
+      // deferred, or discarded).
+      const registryPath = path.join(root, "registry.jsonl");
+      const illegalEvent = {
+        schema_version: "1.0",
+        event_id: "event:12312312-1231-4231-8231-123123123123",
+        recorded_at: "2026-07-27T11:00:00.000Z",
+        source_id: sourceId,
+        source_version_id: sourceVersionId,
+        ingest_id: INGEST_ID,
+        from_status: "converted",
+        to_status: "converting",
+        detail: {},
+      };
+      const existing = await readFile(registryPath, "utf8");
+      await writeFile(registryPath, `${existing}${JSON.stringify(illegalEvent)}\n`, "utf8");
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+      expect(
+        validated.issues.some((issue: any) => issue.code === "illegal-transition"),
+      ).toBe(true);
+    });
+  });
+
+  test("ingest-validate flags a converting source version with no matching request file", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody = "# Policy\n\nEvidence pending conversion.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const {
+        source_id: sourceId,
+        source_version_id: sourceVersionId,
+        request_path: requestPath,
+      } = prepared.requests[0];
+
+      // Drive the source version into "converting" (durably recorded) via a
+      // submission that fails content validation, mirroring the retry-safe
+      // finalize flow -- then remove the request file that prepare wrote.
+      const missingMarkdownPath = path.join(root, "converted-missing.md");
+      const badSubmissionPath = path.join(root, "submission-bad.json");
+      await writeFile(
+        badSubmissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: missingMarkdownPath,
+          summary: "Placeholder summary long enough to satisfy the schema length minimum.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      const firstAttempt = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        badSubmissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(firstAttempt.code).toBe(1);
+
+      await rm(requestPath, { force: true });
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+      expect(
+        validated.issues.some((issue: any) => issue.code === "converting-missing-request"),
+      ).toBe(true);
+    });
+  });
+
+  test("ingest-validate flags a review whose source version never reached promotion-proposed", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody = "# Policy\n\nEvidence for the not-yet-promoted review test.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Evidence that reaches converted but is never proposed for promotion.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      const finalizeResult = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        submissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(finalizeResult.code).toBe(0);
+
+      // Hand-place a review package that claims this (merely "converted",
+      // never proposed) source version was reviewed for promotion.
+      const reviewDir = path.join(root, "ingest", "hand-placed-review");
+      await mkdir(reviewDir, { recursive: true });
+      await writeFile(
+        path.join(reviewDir, "not-yet-promoted.review.json"),
+        JSON.stringify({
+          schema_version: "1.0",
+          ingest_id: INGEST_ID,
+          domain_id: "support-ops",
+          section: "concepts",
+          knowledge_id: "support.concept.not-yet-promoted",
+          source_reference_knowledge_ids: [sourceId],
+          source_version_ids: [sourceVersionId],
+          duplicate_decisions: [],
+          provider_status: "verified",
+          warnings: [],
+          uncertainties: [],
+          owner: "owner@example.com",
+          reviewer_group: ["reviewer.a@example.com"],
+          proposed_at: "2026-07-27T12:00:00.000Z",
+        }),
+        "utf8",
+      );
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+      expect(
+        validated.issues.some(
+          (issue: any) => issue.code === "review-source-version-not-promoted",
+        ),
+      ).toBe(true);
+    });
+  });
+
+  test("ingest-validate flags a review missing its proposed page or a referenced source-reference file", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "escalation-policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody =
+        "# Escalation Policy\n\nWhen a support case exceeds the approved SLA threshold it must escalate to Tier 2.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Support case escalation policy describing SLA thresholds and Tier 2 handoff.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      const finalizeResult = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        submissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(finalizeResult.code).toBe(0);
+
+      const domainId = "support-ops";
+      await mkdir(path.join(root, "domains", domainId), { recursive: true });
+      await writeFile(
+        path.join(root, "domains", domainId, "domain.yaml"),
+        ["reviewers:", "  - reviewer.a@example.com", "  - reviewer.b@example.com"].join("\n"),
+        "utf8",
+      );
+
+      const proposalPath = path.join(root, "proposal.json");
+      await writeFile(
+        proposalPath,
+        JSON.stringify({
+          ingest_id: INGEST_ID,
+          domain_id: domainId,
+          section: "concepts",
+          page: {
+            type: "business-concept",
+            title: "Escalated case",
+            description: "Defines when a support case enters escalation for Tier 2 handling.",
+            knowledge_id: "support.concept.escalated-case",
+            owner: "owner@example.com",
+            last_reviewed: "2026-07-27",
+            tags: ["support", "escalation"],
+            related: [],
+            sources: [sourceId],
+            aliases: [],
+          },
+          body: "# Escalated case\n\nA case is escalated once it exceeds the approved SLA threshold.",
+          evidence: {
+            provider_status: "verified",
+            warnings: [],
+            uncertainties: [],
+            duplicate_decisions: [],
+          },
+          source_references: [
+            {
+              type: "source-reference",
+              title: "Source reference for escalation policy",
+              description: "Accepted evidence captured for this source during ingest.",
+              knowledge_id: sourceId,
+              owner: "owner@example.com",
+              last_reviewed: "2026-07-27",
+              tags: ["support", "source"],
+              related: [],
+              sources: [],
+              aliases: [],
+              source_url: "https://dev.azure.com/example/example/_git/example?path=/escalation-policy.md",
+              captured_on: "2026-07-27",
+              classification: "Internal",
+            },
+          ],
+          accepted_snapshots: [{ source_id: sourceId, source_version_id: sourceVersionId }],
+        }),
+        "utf8",
+      );
+
+      const proposeResult = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPath,
+        "--workspace",
+        root,
+      ]);
+      expect(proposeResult.code).toBe(0);
+      const proposed = jsonOutput(proposeResult);
+
+      // Remove the promoted page and one reference file after the fact --
+      // the review package now points at evidence that no longer exists.
+      await rm(proposed.proposed_path, { force: true });
+      for (const referencePath of proposed.reference_paths as string[]) {
+        await rm(referencePath, { force: true });
+      }
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+      expect(
+        validated.issues.some(
+          (issue: any) => issue.code === "review-missing-proposed-page",
+        ),
+      ).toBe(true);
+      expect(
+        validated.issues.some(
+          (issue: any) => issue.code === "review-missing-source-reference",
+        ),
+      ).toBe(true);
+    });
+  });
+
+  test("ingest-validate flags orphan report rows and orphan request files with no registry history", async () => {
+    await withTempRoot(async (root) => {
+      await mkdir(path.join(root, "ingest", "batches", "orphan-batch", "requests"), {
+        recursive: true,
+      });
+      await writeFile(
+        path.join(root, "ingest", "batches", "orphan-batch", "report.jsonl"),
+        `${JSON.stringify({
+          recorded_at: "2026-07-27T13:00:00.000Z",
+          source_id: "source:77777777-7777-4777-8777-777777777777",
+          source_version_id: "source-version:66666666-6666-4666-8666-666666666666",
+          ingest_id: INGEST_ID,
+          envelope_path: "ingest/snapshots/does-not-exist/envelope.json",
+          snapshot_path: "ingest/snapshots/does-not-exist/converted.md",
+          markdown_sha256: "0".repeat(64),
+          summary: "Orphan report row with no matching registry history.",
+          warnings: [],
+          uncertainties: [],
+          human_classification: null,
+        })}\n`,
+        "utf8",
+      );
+      await writeFile(
+        path.join(root, "ingest", "batches", "orphan-batch", "requests", "orphan.json"),
+        JSON.stringify({
+          source_id: "source:55555555-5555-4555-8555-555555555555",
+          source_version_id: "source-version:44444444-4444-4444-8444-444444444444",
+          ingest_id: INGEST_ID,
+        }),
+        "utf8",
+      );
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+      expect(validated.issues.some((issue: any) => issue.code === "orphan-report")).toBe(true);
+      expect(validated.issues.some((issue: any) => issue.code === "orphan-request")).toBe(true);
+    });
+  });
+
+  test("ingest-validate rejects a review whose knowledge_id attempts to escape the ingest root", async () => {
+    await withTempRoot(async (root) => {
+      const reviewDir = path.join(root, "ingest", "hand-placed-review");
+      await mkdir(reviewDir, { recursive: true });
+      await writeFile(
+        path.join(reviewDir, "escape-attempt.review.json"),
+        JSON.stringify({
+          schema_version: "1.0",
+          ingest_id: INGEST_ID,
+          domain_id: "support-ops",
+          section: "concepts",
+          knowledge_id: "evil:../../../../outside",
+          source_reference_knowledge_ids: [],
+          source_version_ids: [],
+          duplicate_decisions: [],
+          provider_status: "verified",
+          warnings: [],
+          uncertainties: [],
+          owner: "owner@example.com",
+          reviewer_group: ["reviewer.a@example.com"],
+          proposed_at: "2026-07-27T14:00:00.000Z",
+        }),
+        "utf8",
+      );
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+      expect(validated.issues.some((issue: any) => issue.code === "path-escape")).toBe(true);
+      // Never resolve or read anything outside the ingest root while
+      // detecting this -- the check must fail closed on path arithmetic.
+      for (const issue of validated.issues) {
+        if (typeof issue.path === "string") {
+          expect(path.isAbsolute(issue.path) ? issue.path.startsWith(root) : true).toBe(true);
+        }
+      }
     });
   });
 
@@ -371,6 +1162,690 @@ describe("ingest CLI", () => {
       expect(cleaned.source_id).toBe(sourceId);
       expect(cleaned.source_version_id).toBe(sourceVersionId);
       expect(typeof cleaned.event_id).toBe("string");
+    });
+  });
+
+  test("ingest-cleanup refuses to discard a merely staged (fingerprinted) source version -- active/staged-but-not-yet-terminal conversion state is not cleanable by design (Defect E non-regression)", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "staged-only.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      await writeFile(sourcePath, "# Staged only\n\nNever finalized.\n", "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_version_id: sourceVersionId, staged_path: stagedPath } = prepared.requests[0];
+
+      // No ingest-finalize has been run yet, so this source version's latest
+      // registry status is still "fingerprinted" -- ingest-cleanup must
+      // reject discarding it, not silently delete the staged bytes an
+      // in-flight conversion could still be reading.
+      const cleanupResult = await invokeCli([
+        "ingest-cleanup",
+        "--ingest-id",
+        INGEST_ID,
+        "--source-version",
+        sourceVersionId,
+        "--workspace",
+        root,
+      ]);
+      expect(cleanupResult.code).toBe(1);
+      expect(cleanupResult.stdout).toEqual([]);
+      expect(cleanupResult.stderr).toHaveLength(1);
+      const parsed = JSON.parse(cleanupResult.stderr[0]);
+      expect(parsed.error.message).toContain("fingerprinted");
+      expect(parsed.error.message).toContain("discarded");
+
+      // The staged bytes must still be there -- the rejected cleanup must
+      // never have reached the point of deleting anything.
+      await assertExists(stagedPath);
+    });
+  });
+
+  test("ingest-finalize is retry-safe: an invalid submission after converting can be corrected without a duplicate converting event", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "retry-notes.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody = "# Retry notes\n\nEvidence that must survive a corrected retry.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId, staged_path: stagedPath } =
+        prepared.requests[0];
+
+      // First attempt: the submission points at a markdown file that was
+      // never written. This must fail *after* the source version has
+      // already legally advanced to "converting" (validation failures are
+      // discovered only once the coordinator has durably recorded that
+      // conversion began), not before.
+      const missingMarkdownPath = path.join(root, "converted-missing.md");
+      const badSubmissionPath = path.join(root, "submission-bad.json");
+      await writeFile(
+        badSubmissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: missingMarkdownPath,
+          summary: "Placeholder summary long enough to satisfy the schema length minimum.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+
+      const firstAttempt = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        badSubmissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(firstAttempt.code).toBe(1);
+
+      const convertingAfterFirst = await eventsFor(root, sourceVersionId, "converting");
+      expect(convertingAfterFirst).toHaveLength(1);
+      const convertedAfterFirst = await eventsFor(root, sourceVersionId, "converted");
+      expect(convertedAfterFirst).toHaveLength(0);
+      await assertExists(stagedPath);
+
+      // Second, corrected attempt: same source version, now with real
+      // markdown content. The prior "converting" event must be reused, not
+      // duplicated, and this must succeed.
+      const convertedPath = path.join(root, "converted-retry.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const goodSubmissionPath = path.join(root, "submission-good.json");
+      await writeFile(
+        goodSubmissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Corrected retry submission describing retained evidence after a bad first pass.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+
+      const secondAttempt = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        goodSubmissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(secondAttempt.code).toBe(0);
+      const finalized = jsonOutput(secondAttempt);
+      expect(finalized.issues).toEqual([]);
+      await assertExists(finalized.envelope_path);
+      await assertExists(finalized.snapshot_path);
+      await assertMissing(stagedPath);
+
+      const convertingAfterSecond = await eventsFor(root, sourceVersionId, "converting");
+      expect(convertingAfterSecond).toHaveLength(1);
+      const convertedAfterSecond = await eventsFor(root, sourceVersionId, "converted");
+      expect(convertedAfterSecond).toHaveLength(1);
+    });
+  });
+
+  test("ingest-finalize rejects a replay against an already-converted source version before any write", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "replay-notes.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody = "# Replay notes\n\nEvidence that must not be duplicated by a replay.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted-replay.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission-replay.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Original submission describing evidence a replay must not duplicate.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+
+      const firstAttempt = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        submissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(firstAttempt.code).toBe(0);
+
+      const replayAttempt = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        submissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(replayAttempt.code).toBe(1);
+
+      const convertedEvents = await eventsFor(root, sourceVersionId, "converted");
+      expect(convertedEvents).toHaveLength(1);
+      const convertingEvents = await eventsFor(root, sourceVersionId, "converting");
+      expect(convertingEvents).toHaveLength(1);
+    });
+  });
+
+  test("ingest-finalize --terminal-failure marks a source version failed without attempting conversion, and it is then cleanable", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "unavailable-notes.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      await writeFile(
+        sourcePath,
+        "# Unavailable\n\nContent later found to be permanently unusable.\n",
+        "utf8",
+      );
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId, staged_path: stagedPath } =
+        prepared.requests[0];
+      // This is the retained staged copy of the source that a permanently
+      // failed conversion leaves behind on disk -- the "failed retained
+      // staging" bytes cleanup coverage exercises below.
+      await assertExists(stagedPath);
+
+      // A submission is still required (it identifies the source version),
+      // but its markdown never needs to exist for a terminal-failure call --
+      // conversion itself is never attempted on this path.
+      const submissionPath = path.join(root, "submission-terminal.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: path.join(root, "does-not-exist.md"),
+          summary: "Placeholder summary long enough to satisfy the schema length minimum here too.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+
+      const failResult = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        submissionPath,
+        "--workspace",
+        root,
+        "--terminal-failure",
+        "Upstream source was permanently removed and can never be resubmitted.",
+      ]);
+      expect(failResult.code).toBe(0);
+      const failed = jsonOutput(failResult);
+      expect(failed.status).toBe("failed");
+      expect(failed.source_id).toBe(sourceId);
+      expect(failed.source_version_id).toBe(sourceVersionId);
+
+      const failedEvents = await eventsFor(root, sourceVersionId, "failed");
+      expect(failedEvents).toHaveLength(1);
+      const convertingEvents = await eventsFor(root, sourceVersionId, "converting");
+      expect(convertingEvents).toHaveLength(0);
+
+      const cleanupResult = await invokeCli([
+        "ingest-cleanup",
+        "--ingest-id",
+        INGEST_ID,
+        "--source-version",
+        sourceVersionId,
+        "--workspace",
+        root,
+      ]);
+      expect(cleanupResult.code).toBe(0);
+      expect(jsonOutput(cleanupResult).status).toBe("discarded");
+      await assertMissing(stagedPath);
+    });
+  });
+
+  describe("provider manifest support (Defect B)", () => {
+    test("fails closed for an https source with no matching provider_config, never touching fetch or auth", async () => {
+      await withTempRoot(async (root) => {
+        const manifestPath = path.join(root, "batch.yaml");
+        await writeFile(
+          manifestPath,
+          [
+            'schema_version: "1.0"',
+            `ingest_id: ${INGEST_ID}`,
+            "created_at: 2026-07-27T10:00:00.000Z",
+            "sources:",
+            "  - locator:",
+            "      kind: https",
+            "      url: https://knowledge.example.com/report.pdf",
+          ].join("\n"),
+          "utf8",
+        );
+
+        let fetchCalls = 0;
+        let tokenCalls = 0;
+        const result = await invokeCliWithDeps(
+          ["ingest-prepare", "--manifest", manifestPath, "--workspace", root],
+          {
+            fetchImpl: (async () => {
+              fetchCalls += 1;
+              return new Response("blocked");
+            }) as CliDependencies["fetchImpl"],
+            adoTokenProvider: async () => {
+              tokenCalls += 1;
+              return "unused-token";
+            },
+          },
+        );
+
+        expect(result.code).toBe(0);
+        const prepared = jsonOutput(result);
+        expect(prepared.requests).toHaveLength(0);
+        expect(prepared.failures).toHaveLength(1);
+        expect(prepared.failures[0].message).toContain(
+          'No ingest provider is configured for locator kind "https"',
+        );
+        expect(fetchCalls).toBe(0);
+        expect(tokenCalls).toBe(0);
+      });
+    });
+
+    test("a manifest with no provider_config key still stages and finalizes a local source (backward compatible)", async () => {
+      await withTempRoot(async (root) => {
+        const sourcePath = path.join(root, "note.md");
+        const manifestPath = path.join(root, "batch.yaml");
+        const markdownBody = "# Note\n\nBackward-compatible local manifest without provider_config.\n";
+        await writeFile(sourcePath, markdownBody, "utf8");
+        await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+        const prepareResult = await invokeCli([
+          "ingest-prepare",
+          "--manifest",
+          manifestPath,
+          "--workspace",
+          root,
+        ]);
+        expect(prepareResult.code).toBe(0);
+        const prepared = jsonOutput(prepareResult);
+        expect(prepared.failures).toHaveLength(0);
+        expect(prepared.requests).toHaveLength(1);
+      });
+    });
+
+    test("stages and finalizes an HTTPS source through an injected fetch, with real provider identity (not hardcoded local) in finalize metadata", async () => {
+      await withTempRoot(async (root) => {
+        const manifestPath = path.join(root, "batch.yaml");
+        await writeFile(
+          manifestPath,
+          [
+            'schema_version: "1.0"',
+            `ingest_id: ${INGEST_ID}`,
+            "created_at: 2026-07-27T10:00:00.000Z",
+            "provider_config:",
+            "  https:",
+            "    allowed_hosts:",
+            "      - knowledge.example.com",
+            "sources:",
+            "  - locator:",
+            "      kind: https",
+            "      url: https://knowledge.example.com/report.pdf",
+          ].join("\n"),
+          "utf8",
+        );
+
+        const pdfBytes = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(20, 0x20)]);
+        let fetchCalls = 0;
+        const fetchImpl = (async (input: string | URL | Request) => {
+          fetchCalls += 1;
+          expect(input.toString()).toBe("https://knowledge.example.com/report.pdf");
+          return new Response(pdfBytes, {
+            status: 200,
+            headers: {
+              "content-length": String(pdfBytes.length),
+              "content-type": "application/pdf",
+              etag: '"https-etag-1"',
+              "last-modified": "Wed, 21 Oct 2020 07:28:00 GMT",
+            },
+          });
+        }) as CliDependencies["fetchImpl"];
+
+        const prepareResult = await invokeCliWithDeps(
+          ["ingest-prepare", "--manifest", manifestPath, "--workspace", root],
+          {
+            fetchImpl,
+            adoTokenProvider: async () => {
+              throw new Error("adoTokenProvider must not be called for an https source");
+            },
+          },
+        );
+        expect(prepareResult.code).toBe(0);
+        const prepared = jsonOutput(prepareResult);
+        expect(prepared.failures).toHaveLength(0);
+        expect(prepared.requests).toHaveLength(1);
+        expect(fetchCalls).toBe(1);
+        const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+        const convertedPath = path.join(root, "converted.md");
+        await writeFile(
+          convertedPath,
+          "# Report\n\n## Page 1\n\nConverted body from an HTTPS source.\n",
+          "utf8",
+        );
+        const submissionPath = path.join(root, "submission.json");
+        await writeFile(
+          submissionPath,
+          JSON.stringify({
+            source_id: sourceId,
+            source_version_id: sourceVersionId,
+            copilot_product: "github-copilot",
+            session_id: null,
+            markdown_path: convertedPath,
+            summary: "Converted HTTPS report body describing the staged provider identity.",
+            warnings: [],
+            uncertainties: [],
+            image_analysis: null,
+          }),
+          "utf8",
+        );
+
+        const finalizeResult = await invokeCli([
+          "ingest-finalize",
+          "--submission",
+          submissionPath,
+          "--workspace",
+          root,
+        ]);
+        expect(finalizeResult.code).toBe(0);
+        const finalized = jsonOutput(finalizeResult);
+        expect(finalized.issues).toEqual([]);
+
+        const envelope = JSON.parse(await readFile(finalized.envelope_path, "utf8"));
+        expect(envelope.provider.kind).toBe("https");
+        expect(envelope.provider.original_locator).toBe("https://knowledge.example.com/report.pdf");
+        expect(envelope.provider.canonical_locator).toBe("https://knowledge.example.com/report.pdf");
+        expect(envelope.provider.etag).toBe('"https-etag-1"');
+        expect(envelope.provider.last_modified).toBe("Wed, 21 Oct 2020 07:28:00 GMT");
+        expect(envelope.provider.provider_item_id).toBeNull();
+        expect(envelope.provider.repository).toBeNull();
+        expect(envelope.provider.ref_or_commit).toBeNull();
+        expect(envelope.provider.git_object_id).toBeNull();
+      });
+    });
+
+    test("stages and finalizes an Azure DevOps Git source through an injected fetch/token, with repository and ref propagated to finalize metadata", async () => {
+      await withTempRoot(async (root) => {
+        const manifestPath = path.join(root, "batch.yaml");
+        await writeFile(
+          manifestPath,
+          [
+            'schema_version: "1.0"',
+            `ingest_id: ${INGEST_ID}`,
+            "created_at: 2026-07-27T10:00:00.000Z",
+            "provider_config:",
+            "  azure_devops:",
+            "    allowed_repositories:",
+            "      - organization: contoso",
+            "        project: KnowledgeBase",
+            "        repository: docs",
+            "        allowed_paths:",
+            "          - handbook/**",
+            "sources:",
+            "  - locator:",
+            "      kind: azure_devops_git",
+            "      organization: contoso",
+            "      project: KnowledgeBase",
+            "      repository: docs",
+            "      path: /handbook/policy.pdf",
+            "      ref: main",
+          ].join("\n"),
+          "utf8",
+        );
+
+        const pdfBytes = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(20, 0x20)]);
+        let fetchCalls = 0;
+        let tokenCalls = 0;
+        const fetchImpl = (async () => {
+          fetchCalls += 1;
+          return new Response(pdfBytes, {
+            status: 200,
+            headers: {
+              "content-length": String(pdfBytes.length),
+              etag: '"ado-etag-1"',
+              "last-modified": "Wed, 21 Oct 2020 07:28:00 GMT",
+            },
+          });
+        }) as CliDependencies["fetchImpl"];
+
+        const prepareResult = await invokeCliWithDeps(
+          ["ingest-prepare", "--manifest", manifestPath, "--workspace", root],
+          {
+            fetchImpl,
+            adoTokenProvider: async () => {
+              tokenCalls += 1;
+              return "fake-ado-token";
+            },
+          },
+        );
+        expect(prepareResult.code).toBe(0);
+        const prepared = jsonOutput(prepareResult);
+        expect(prepared.failures).toHaveLength(0);
+        expect(prepared.requests).toHaveLength(1);
+        expect(fetchCalls).toBe(1);
+        expect(tokenCalls).toBe(1);
+        const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+        const convertedPath = path.join(root, "converted.md");
+        await writeFile(
+          convertedPath,
+          "# Policy\n\n## Page 1\n\nConverted body from an Azure DevOps Git source.\n",
+          "utf8",
+        );
+        const submissionPath = path.join(root, "submission.json");
+        await writeFile(
+          submissionPath,
+          JSON.stringify({
+            source_id: sourceId,
+            source_version_id: sourceVersionId,
+            copilot_product: "github-copilot",
+            session_id: null,
+            markdown_path: convertedPath,
+            summary: "Converted Azure DevOps Git policy body describing repository provenance.",
+            warnings: [],
+            uncertainties: [],
+            image_analysis: null,
+          }),
+          "utf8",
+        );
+
+        const finalizeResult = await invokeCli([
+          "ingest-finalize",
+          "--submission",
+          submissionPath,
+          "--workspace",
+          root,
+        ]);
+        expect(finalizeResult.code).toBe(0);
+        const finalized = jsonOutput(finalizeResult);
+        expect(finalized.issues).toEqual([]);
+
+        const envelope = JSON.parse(await readFile(finalized.envelope_path, "utf8"));
+        expect(envelope.provider.kind).toBe("azure_devops_git");
+        expect(envelope.provider.repository).toBe("docs");
+        expect(envelope.provider.ref_or_commit).toBe("main");
+        expect(envelope.provider.etag).toBe('"ado-etag-1"');
+        expect(envelope.provider.last_modified).toBe("Wed, 21 Oct 2020 07:28:00 GMT");
+        expect(envelope.provider.provider_item_id).toBeNull();
+        expect(envelope.provider.git_object_id).toBeNull();
+        expect(envelope.provider.canonical_locator).toContain("contoso");
+        expect(envelope.provider.canonical_locator).toContain("docs");
+        expect(envelope.provider.canonical_locator).toContain("handbook/policy.pdf");
+      });
+    });
+
+    test("stages and finalizes an Azure DevOps Wiki source using the same provider_config.azure_devops section", async () => {
+      await withTempRoot(async (root) => {
+        const manifestPath = path.join(root, "batch.yaml");
+        await writeFile(
+          manifestPath,
+          [
+            'schema_version: "1.0"',
+            `ingest_id: ${INGEST_ID}`,
+            "created_at: 2026-07-27T10:00:00.000Z",
+            "provider_config:",
+            "  azure_devops:",
+            "    allowed_repositories:",
+            "      - organization: contoso",
+            "        project: KnowledgeBase",
+            "        repository: docs.wiki",
+            "        allowed_paths:",
+            "          - handbook/**",
+            "sources:",
+            "  - locator:",
+            "      kind: azure_devops_wiki",
+            "      organization: contoso",
+            "      project: KnowledgeBase",
+            "      repository: docs.wiki",
+            "      path: /handbook/policy.md",
+            "      ref: wikiMaster",
+          ].join("\n"),
+          "utf8",
+        );
+
+        const pdfBytes = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(20, 0x20)]);
+        let fetchCalls = 0;
+        let tokenCalls = 0;
+        const fetchImpl = (async () => {
+          fetchCalls += 1;
+          return new Response(pdfBytes, {
+            status: 200,
+            headers: { "content-length": String(pdfBytes.length) },
+          });
+        }) as CliDependencies["fetchImpl"];
+
+        const prepareResult = await invokeCliWithDeps(
+          ["ingest-prepare", "--manifest", manifestPath, "--workspace", root],
+          {
+            fetchImpl,
+            adoTokenProvider: async () => {
+              tokenCalls += 1;
+              return "fake-ado-token";
+            },
+          },
+        );
+        expect(prepareResult.code).toBe(0);
+        const prepared = jsonOutput(prepareResult);
+        expect(prepared.failures).toHaveLength(0);
+        expect(prepared.requests).toHaveLength(1);
+        expect(fetchCalls).toBe(1);
+        expect(tokenCalls).toBe(1);
+        const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+        const convertedPath = path.join(root, "converted.md");
+        await writeFile(convertedPath, "# Policy\n\nConverted body from an Azure DevOps Wiki source.\n", "utf8");
+        const submissionPath = path.join(root, "submission.json");
+        await writeFile(
+          submissionPath,
+          JSON.stringify({
+            source_id: sourceId,
+            source_version_id: sourceVersionId,
+            copilot_product: "github-copilot",
+            session_id: null,
+            markdown_path: convertedPath,
+            summary: "Converted Azure DevOps Wiki policy body describing repository provenance.",
+            warnings: [],
+            uncertainties: [],
+            image_analysis: null,
+          }),
+          "utf8",
+        );
+
+        const finalizeResult = await invokeCli([
+          "ingest-finalize",
+          "--submission",
+          submissionPath,
+          "--workspace",
+          root,
+        ]);
+        expect(finalizeResult.code).toBe(0);
+        const finalized = jsonOutput(finalizeResult);
+        expect(finalized.issues).toEqual([]);
+
+        const envelope = JSON.parse(await readFile(finalized.envelope_path, "utf8"));
+        expect(envelope.provider.kind).toBe("azure_devops_wiki");
+        expect(envelope.provider.repository).toBe("docs.wiki");
+        expect(envelope.provider.ref_or_commit).toBe("wikiMaster");
+      });
+    });
+  });
+
+  describe("structured stderr errors (Defect E)", () => {
+    test("a fatal CLI error is a single stderr line that is exactly {error:{code,message}} JSON, never plain text or a stack", async () => {
+      const result = await invokeCli(["ingest-validate"]);
+      expect(result.code).toBe(1);
+      expect(result.stdout).toEqual([]);
+      expect(result.stderr).toHaveLength(1);
+
+      const parsed = JSON.parse(result.stderr[0]);
+      expect(Object.keys(parsed)).toEqual(["error"]);
+      expect(Object.keys(parsed.error).sort()).toEqual(["code", "message"]);
+      expect(typeof parsed.error.code).toBe("string");
+      expect(parsed.error.code.length).toBeGreaterThan(0);
+      expect(parsed.error.message).toContain("ingest-validate requires --source");
+
+      // Never plain text, and never a raw stack trace.
+      expect(result.stderr[0].startsWith("{")).toBe(true);
+      expect(result.stderr[0]).not.toContain("\n    at ");
+    });
+
+    test("an invalid ingest-finalize submission JSON file still fails with a single structured stderr JSON object", async () => {
+      await withTempRoot(async (root) => {
+        const submissionPath = path.join(root, "submission.json");
+        await writeFile(submissionPath, "{ not valid json", "utf8");
+
+        const result = await invokeCli([
+          "ingest-finalize",
+          "--submission",
+          submissionPath,
+          "--workspace",
+          root,
+        ]);
+        expect(result.code).toBe(1);
+        expect(result.stdout).toEqual([]);
+        expect(result.stderr).toHaveLength(1);
+
+        const parsed = JSON.parse(result.stderr[0]);
+        expect(Object.keys(parsed)).toEqual(["error"]);
+        expect(Object.keys(parsed.error).sort()).toEqual(["code", "message"]);
+        expect(typeof parsed.error.code).toBe("string");
+        expect(typeof parsed.error.message).toBe("string");
+      });
     });
   });
 });

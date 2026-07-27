@@ -90,6 +90,63 @@ describe("JSONL ingest registry", () => {
     }
   });
 
+  test("finds events for an exact source version id without needing its source id", async () => {
+    const root = await makeScratchDir("ingest-registry-source-version");
+    try {
+      const registryPath = path.join(root, "sources.jsonl");
+      const registry = await JsonlIngestRegistry.open(registryPath);
+      const sourceId = "source:12121212-1212-4212-8212-121212121212";
+      const sourceVersionId = "source-version:34343434-3434-4434-8434-343434343434";
+
+      await registry.append({
+        schema_version: "1.0",
+        event_id: "event:45454545-4545-4545-8545-454545454545",
+        recorded_at: "2026-07-27T14:00:00.000Z",
+        source_id: sourceId,
+        source_version_id: sourceVersionId,
+        ingest_id: "ingest:56565656-5656-4565-8565-565656565656",
+        from_status: null,
+        to_status: "discovered",
+        detail: { locator: "C:\\wiki\\three.pdf", canonical_locator: "C:\\wiki\\three.pdf" },
+      });
+      await registry.append({
+        schema_version: "1.0",
+        event_id: "event:67676767-6767-4767-8767-676767676767",
+        recorded_at: "2026-07-27T14:05:00.000Z",
+        source_id: sourceId,
+        source_version_id: sourceVersionId,
+        ingest_id: "ingest:56565656-5656-4565-8565-565656565656",
+        from_status: "discovered",
+        to_status: "fingerprinted",
+        detail: { canonical_locator: "C:\\wiki\\three.pdf", raw_sha256: "e".repeat(64) },
+      });
+      // A different source version recorded under a different source id must
+      // never leak into the lookup below.
+      await registry.append({
+        schema_version: "1.0",
+        event_id: "event:78787878-7878-4787-8787-787878787878",
+        recorded_at: "2026-07-27T14:10:00.000Z",
+        source_id: "source:89898989-8989-4898-8989-898989898989",
+        source_version_id: "source-version:90909090-9090-4909-8909-909090909090",
+        ingest_id: "ingest:56565656-5656-4565-8565-565656565656",
+        from_status: null,
+        to_status: "discovered",
+        detail: { locator: "C:\\wiki\\other.pdf", canonical_locator: "C:\\wiki\\other.pdf" },
+      });
+
+      const history = registry.eventsForSourceVersion(sourceVersionId);
+      expect(history).toHaveLength(2);
+      expect(history[0]?.event_id).toBe("event:45454545-4545-4545-8545-454545454545");
+      expect(history[1]?.event_id).toBe("event:67676767-6767-4767-8767-676767676767");
+      expect(history.every((event) => event.source_id === sourceId)).toBe(true);
+      expect(registry.eventsForSourceVersion("source-version:00000000-0000-4000-8000-000000000000")).toEqual(
+        [],
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   test("does not update in-memory state when close fails", async () => {
     const root = await makeScratchDir("ingest-registry-close-failure");
     const registryPath = path.join(root, "sources.jsonl");

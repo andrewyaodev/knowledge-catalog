@@ -4,7 +4,7 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:f
 import os from "node:os";
 import path from "node:path";
 
-import { IngestBatchCoordinator, type ProviderRegistry } from "../src/ingest/batch.js";
+import { IngestBatchCoordinator, isLegalTransition, type ProviderRegistry } from "../src/ingest/batch.js";
 import { MAX_SOURCE_BYTES, type SourceLocator } from "../src/ingest/contracts.js";
 import {
   LocalIngestProvider,
@@ -667,6 +667,117 @@ describe("ingest batch coordinator", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  test("markPromotionProposed records a promotion-proposed event from converted and rejects an illegal fromStatus (needs-review's widened path is covered by the isLegalTransition unit test below)", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-promotion-proposed-"));
+    try {
+      const filePath = path.join(root, "doc.md");
+      await writeFile(filePath, "# Doc\n\nReal bytes.", "utf8");
+      const registryPath = path.join(root, "registry.jsonl");
+      const registry = await JsonlIngestRegistry.open(registryPath);
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: filePath } }],
+      });
+      const request = prepared.requests[0]!;
+
+      await coordinator.markConverting({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "fingerprinted",
+      });
+
+      const snapshotContent = "# Converted\n\nMarkdown body.";
+      const snapshotPath = path.join(root, "snapshot.md");
+      await writeFile(snapshotPath, snapshotContent, "utf8");
+      const markdownSha256 = createHash("sha256").update(snapshotContent, "utf8").digest("hex");
+      await coordinator.markConversionDurable({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "converting",
+        stagedPath: request.stagedPath,
+        snapshotPath,
+        envelope: validEnvelope({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          originalLocator: filePath,
+          markdownSha256,
+        }),
+        conversionReport: { sourceVersionIds: [request.sourceVersionId] },
+      });
+
+      const proposed = await coordinator.markPromotionProposed({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "converted",
+      });
+      expect(proposed.to_status).toBe("promotion-proposed");
+
+      // Retrying against a stale/illegal fromStatus (the source version has
+      // already moved past "converting") must be refused, not silently
+      // duplicated.
+      await expect(
+        coordinator.markPromotionProposed({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          fromStatus: "converting",
+        }),
+      ).rejects.toThrow(/Illegal transition|does not match/);
+
+      const reopened = await JsonlIngestRegistry.open(registryPath);
+      expect(reopened.eventsForSource(request.sourceId).map((event) => event.to_status)).toEqual([
+        "discovered",
+        "fingerprinted",
+        "converting",
+        "converted",
+        "promotion-proposed",
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+
+  test("isLegalTransition is an exported pure function reporting the same legality assertLegalTransition enforces", () => {
+    expect(isLegalTransition(null, "discovered")).toBe(true);
+    expect(isLegalTransition(null, "fingerprinted")).toBe(false);
+    expect(isLegalTransition("discovered", "fingerprinted")).toBe(true);
+    expect(isLegalTransition("discovered", "converting")).toBe(false);
+    expect(isLegalTransition("converting", "converting")).toBe(false);
+    expect(isLegalTransition("needs-review", "promotion-proposed")).toBe(true);
+    expect(isLegalTransition("promoted", "converting")).toBe(false);
+  });
+
+  test("fingerprinted and converting cannot transition directly to discarded (Defect E non-regression: active/staged-but-not-yet-terminal conversion state is intentionally not cleanable)", () => {
+    // Per the approved lifecycle design, only a source version that has
+    // already reached a terminal or paused outcome -- converted,
+    // needs-review, failed, deferred, or promotion-proposed -- may be
+    // discarded. A merely staged ("fingerprinted") or actively converting
+    // ("converting") source version must not be discardable, because doing
+    // so could silently delete staged bytes a conversion is still reading
+    // or racing to write. This must never be silently widened.
+    expect(isLegalTransition("fingerprinted", "discarded")).toBe(false);
+    expect(isLegalTransition("converting", "discarded")).toBe(false);
+
+    // The terminal/paused statuses this guards against accidentally
+    // narrowing remain legally discardable.
+    expect(isLegalTransition("converted", "discarded")).toBe(true);
+    expect(isLegalTransition("needs-review", "discarded")).toBe(true);
+    expect(isLegalTransition("failed", "discarded")).toBe(true);
+    expect(isLegalTransition("deferred", "discarded")).toBe(true);
+    expect(isLegalTransition("promotion-proposed", "discarded")).toBe(true);
+  });
+
+
 
   test("markConversionDurable durably records conversion and deletes only the owned staged binary", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-durable-"));

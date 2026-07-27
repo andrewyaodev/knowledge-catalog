@@ -10,7 +10,10 @@ import { z } from "zod";
 
 import {
   AzureDevOpsKnowledgeSource,
+  getAzureCliAccessToken,
+  type AccessTokenProvider,
   type AzureDevOpsSourceConfig,
+  type FetchLike,
 } from "./ado-source.js";
 import {
   AzureDevOpsWorkItemClient,
@@ -18,7 +21,13 @@ import {
 } from "./ado-work-items.js";
 import { buildCatalog } from "./catalog.js";
 import { catalogBuildSchema, type KnowledgeSource } from "./contracts.js";
-import { IngestBatchCoordinator, type ConversionRequest } from "./ingest/batch.js";
+import {
+  IngestBatchCoordinator,
+  isLegalTransition,
+  type ConversionRequest,
+  type ProviderRegistry,
+} from "./ingest/batch.js";
+import { AzureDevOpsIngestProvider, type AzureDevOpsIngestPolicy } from "./ingest/ado-provider.js";
 import {
   assertReopenedEnvelopeMatchesMarkdown,
   finalizeConversionSubmission,
@@ -27,18 +36,32 @@ import {
   type FinalizeConversionSourceMetadata,
 } from "./ingest/conversion.js";
 import {
+  MAX_SOURCE_BYTES,
   conversionSubmissionSchema,
   humanDuplicateClassifications,
   sourceEnvelopeSchema,
   type RegistryEvent,
   type SourceEnvelope,
+  type SourceLocator,
   type SourceStatus,
 } from "./ingest/contracts.js";
 import { analyzeDuplicates, type DuplicateFingerprint } from "./ingest/duplicates.js";
 import {
+  HttpIngestProvider,
+  LocalIngestProvider,
+  type ProviderPolicy,
+  type SourceProvider,
+} from "./ingest/providers.js";
+import {
+  assertWithinRoot,
   buildPromotionProposal,
+  promotableSectionSchema,
+  promotionProviderStatusSchema,
+  promotionReviewDocumentSchema,
+  resolveProposalPaths,
   validatePromotionProposal,
   type BusinessPageFrontmatter,
+  type PromotionReviewDocument,
   type SourceReferenceFrontmatter,
 } from "./ingest/promotion.js";
 import { JsonlIngestRegistry } from "./ingest/registry.js";
@@ -56,6 +79,22 @@ export interface CliIo {
 const defaultCliIo: CliIo = {
   stdout: (line: string) => console.log(line),
   stderr: (line: string) => console.error(line),
+};
+
+/**
+ * External dependencies `runCli` needs to construct real network-backed ingest providers
+ * (HTTPS, Azure DevOps Git/Wiki) without ever touching mutable module-level globals. Production
+ * callers get safe, real defaults (`defaultCliDependencies`); tests inject deterministic fakes so
+ * provider wiring can be exercised with zero real network calls or credential access.
+ */
+export interface CliDependencies {
+  fetchImpl: FetchLike;
+  adoTokenProvider: AccessTokenProvider;
+}
+
+const defaultCliDependencies: CliDependencies = {
+  fetchImpl: fetch,
+  adoTokenProvider: getAzureCliAccessToken,
 };
 
 interface SourceOptions {
@@ -83,6 +122,43 @@ function addSourceOptions(command: ReturnType<ReturnType<typeof cac>["command"]>
 
 function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Derives a stable machine-readable error code for {@link emitFatalError}.
+ * Prefers an explicit `.code` already carried by the error (Zod issues and
+ * Node's `ErrnoException`s both set one), falls back to the error's
+ * constructor/class name for a typed domain error (for example
+ * `ConversionValidationError`), and only resorts to a generic `cli_error`
+ * for a plain untyped `Error` or non-Error throw.
+ */
+function errorCode(error: unknown): string {
+  if (error instanceof z.ZodError) {
+    return "invalid_input";
+  }
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof (error as { code: unknown }).code === "string"
+  ) {
+    return (error as { code: string }).code;
+  }
+  if (error instanceof Error && error.name && error.name !== "Error") {
+    return error.name;
+  }
+  return "cli_error";
+}
+
+/**
+ * Writes exactly one stderr line: a strict `{error:{code,message}}` JSON
+ * object, never plain text and never a raw stack trace. This is the single
+ * fatal-error surface for the whole CLI -- every uncaught throw from a
+ * command action funnels through {@link runCli}'s top-level catch into this
+ * function, so a caller only ever has to parse one shape from stderr.
+ */
+function emitFatalError(io: CliIo, error: unknown): void {
+  io.stderr(JSON.stringify({ error: { code: errorCode(error), message: formatError(error) } }));
 }
 
 async function pathExists(candidatePath: string): Promise<boolean> {
@@ -133,6 +209,80 @@ async function assertValidCatalogIfProvided(catalogPath: string | undefined): Pr
   catalogBuildSchema.parse(JSON.parse(await readFile(catalogPath, "utf8")));
 }
 
+function arraysEqual(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+/**
+ * A structured, machine-readable issue emitted by `ingest-validate`'s
+ * evidence-graph reconciliation. `path` is always contained within the
+ * validated repository root (or omitted entirely) -- callers must never
+ * surface a resolved path that escapes the ingest root, even for
+ * `path-escape` issues themselves.
+ */
+interface EvidenceIssue {
+  code: string;
+  message: string;
+  path?: string;
+}
+
+/** Source statuses that mean a source version's lifecycle has not yet settled. */
+const INGEST_INCOMPLETE_STATUSES: ReadonlySet<SourceStatus> = new Set([
+  "discovered",
+  "fingerprinted",
+  "converting",
+  "needs-review",
+]);
+
+/**
+ * Best-effort extraction of the two identifying fields shared by every
+ * durable conversion request file and conversion report row, tolerant of
+ * documents that are otherwise missing fields (for example a hand-placed
+ * fixture, or a future schema revision) -- `ingest-validate` only needs
+ * these two fields to reconcile evidence against registry history.
+ */
+function extractSourceVersionIds(
+  parsed: unknown,
+): { sourceId: string; sourceVersionId: string } | null {
+  if (typeof parsed !== "object" || parsed === null) {
+    return null;
+  }
+  const record = parsed as Record<string, unknown>;
+  if (typeof record.source_id !== "string" || typeof record.source_version_id !== "string") {
+    return null;
+  }
+  return { sourceId: record.source_id, sourceVersionId: record.source_version_id };
+}
+
+async function readJsonlRows(filePath: string): Promise<Array<{ raw: string; index: number }>> {
+  const contents = await readFile(filePath, "utf8");
+  return contents
+    .split("\n")
+    .map((raw, index) => ({ raw: raw.trim(), index }))
+    .filter((row) => row.raw.length > 0);
+}
+
+/**
+ * Reads and parses an existing `*.review.json` at `reviewPath` if one is
+ * present, or returns `null` if it does not exist yet. Used by
+ * `ingest-propose` to detect a retry of an already-written, identical
+ * proposal (see below) before `buildPromotionProposal` is called, since
+ * that function refuses to overwrite an existing proposal file even when
+ * the retry is byte-for-byte the same request.
+ */
+async function readExistingPromotionReview(reviewPath: string): Promise<PromotionReviewDocument | null> {
+  let raw: string;
+  try {
+    raw = await readFile(reviewPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return null;
+    }
+    throw error;
+  }
+  return promotionReviewDocumentSchema.parse(JSON.parse(raw));
+}
+
 function latestStatusFor(
   registry: JsonlIngestRegistry,
   sourceId: string,
@@ -178,6 +328,35 @@ function findCanonicalStagedPathForVersion(
   return null;
 }
 
+const KNOWN_PROVIDER_KINDS = new Set<SourceLocator["kind"]>([
+  "local",
+  "https",
+  "azure_devops_git",
+  "azure_devops_wiki",
+]);
+
+/**
+ * Resolves the provider kind that actually staged a source from its `fingerprinted` registry
+ * evidence. Registries written before `provider_kind` existed on the event detail only ever used
+ * `LocalIngestProvider`, so an absent key is historically accurate as `"local"` rather than an
+ * invented default. A present-but-unrecognized value is a hard failure: it means the registry was
+ * produced by evidence we cannot faithfully interpret.
+ */
+function resolveProviderKind(detail: Record<string, unknown>): SourceLocator["kind"] {
+  const raw = detail.provider_kind;
+  if (raw === undefined) {
+    return "local";
+  }
+  if (typeof raw === "string" && KNOWN_PROVIDER_KINDS.has(raw as SourceLocator["kind"])) {
+    return raw as SourceLocator["kind"];
+  }
+  throw new Error("Registry fingerprint has an unrecognized provider kind");
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
 function buildFinalizeMetadata(
   registry: JsonlIngestRegistry,
   sourceId: string,
@@ -190,15 +369,15 @@ function buildFinalizeMetadata(
 
   const canonicalLocator = String(fingerprinted.detail.canonical_locator ?? "");
   const provider: FinalizeConversionProviderMetadata = {
-    kind: "local",
-    originalLocator: canonicalLocator,
+    kind: resolveProviderKind(fingerprinted.detail),
+    originalLocator: stringOrNull(fingerprinted.detail.original_locator) ?? canonicalLocator,
     canonicalLocator,
-    providerItemId: null,
-    repository: null,
-    refOrCommit: null,
-    gitObjectId: null,
-    etag: null,
-    lastModified: null,
+    providerItemId: stringOrNull(fingerprinted.detail.provider_item_id),
+    repository: stringOrNull(fingerprinted.detail.repository),
+    refOrCommit: stringOrNull(fingerprinted.detail.ref_or_commit),
+    gitObjectId: stringOrNull(fingerprinted.detail.git_object_id),
+    etag: stringOrNull(fingerprinted.detail.etag),
+    lastModified: stringOrNull(fingerprinted.detail.last_modified),
   };
 
   const source: FinalizeConversionSourceMetadata = {
@@ -206,7 +385,7 @@ function buildFinalizeMetadata(
     mimeType: String(fingerprinted.detail.mime_type ?? ""),
     extension: String(fingerprinted.detail.extension ?? ""),
     byteSize: Number(fingerprinted.detail.byte_size ?? 0),
-    sourceDate: null,
+    sourceDate: stringOrNull(fingerprinted.detail.source_date),
     retrievedAt: new Date().toISOString(),
     rawSha256: String(fingerprinted.detail.raw_sha256 ?? ""),
   };
@@ -262,14 +441,6 @@ const duplicateDecisionInputSchema = z.strictObject({
   human_classification: z.enum(humanDuplicateClassifications).nullable(),
 });
 
-const promotableSectionSchema = z.enum(["concepts", "processes", "rules", "events"]);
-const providerStatusSchema = z.enum([
-  "verified",
-  "provider_changed",
-  "provider_unavailable",
-  "provider_unverifiable",
-]);
-
 const ingestProposalFileSchema = z.strictObject({
   ingest_id: z.string().min(1),
   domain_id: z.string().min(1),
@@ -277,7 +448,7 @@ const ingestProposalFileSchema = z.strictObject({
   page: z.record(z.string(), z.unknown()),
   body: z.string().min(1),
   evidence: z.strictObject({
-    provider_status: providerStatusSchema,
+    provider_status: promotionProviderStatusSchema,
     warnings: z.array(z.string()),
     uncertainties: z.array(z.string()),
     duplicate_decisions: z.array(duplicateDecisionInputSchema),
@@ -288,34 +459,94 @@ const ingestProposalFileSchema = z.strictObject({
   ),
 });
 
-const persistedDuplicateDecisionSchema = z.strictObject({
-  source_id: z.string(),
-  kind: z.enum(["already-ingested", "new-version", "format-variant", "possible-duplicate"]),
-  evidence: z.array(z.string()),
-  sim_hash_distance: z.number().nullable(),
-  human_classification: z.string().nullable(),
+/**
+ * Optional, strict `provider_config` section a manifest may supply alongside its `sources` list
+ * (validated separately from `ingestBatchSchema`, which is a `z.strictObject` that cannot itself
+ * tolerate an extra key). Each provider kind's allowlist is explicit and manifest-authored --
+ * never derived from the source locators being staged in the same manifest -- so a compromised or
+ * mistaken manifest cannot silently widen its own network/repository access by simply asking for
+ * a broader locator.
+ */
+const httpsProviderConfigSchema = z.strictObject({
+  allowed_hosts: z.array(z.string().min(1)).min(1),
 });
 
-const promotionReviewDocumentSchema = z.strictObject({
-  schema_version: z.literal("1.0"),
-  ingest_id: z.string(),
-  domain_id: z.string(),
-  section: promotableSectionSchema,
-  knowledge_id: z.string(),
-  source_reference_knowledge_ids: z.array(z.string()),
-  source_version_ids: z.array(z.string()),
-  duplicate_decisions: z.array(persistedDuplicateDecisionSchema),
-  provider_status: providerStatusSchema,
-  warnings: z.array(z.string()),
-  uncertainties: z.array(z.string()),
-  owner: z.string(),
-  reviewer_group: z.array(z.string()),
-  proposed_at: z.string(),
+const azureDevOpsRepositoryAllowlistEntrySchema = z.strictObject({
+  organization: z.string().min(1),
+  project: z.string().min(1),
+  repository: z.string().min(1),
+  allowed_paths: z.array(z.string().min(1)).min(1),
 });
+
+const azureDevOpsProviderConfigSchema = z.strictObject({
+  allowed_repositories: z.array(azureDevOpsRepositoryAllowlistEntrySchema).min(1),
+});
+
+const manifestProviderConfigSchema = z.strictObject({
+  https: httpsProviderConfigSchema.optional(),
+  azure_devops: azureDevOpsProviderConfigSchema.optional(),
+});
+
+type ManifestProviderConfig = z.infer<typeof manifestProviderConfigSchema>;
+
+/**
+ * Builds the exact set of ingest providers a manifest is allowed to use. `local` is always
+ * available (Task 1's original behavior). `https` and `azure_devops` (backing both
+ * `azure_devops_git` and `azure_devops_wiki` locators through one shared provider instance,
+ * since Azure DevOps' Items API request is identical for both) are wired only when the manifest's
+ * `provider_config` explicitly supplies their allowlist -- a locator kind with no matching
+ * configuration has no entry in the returned map, so `IngestBatchCoordinator.prepare` fails that
+ * source closed (see `batch.ts`'s "No ingest provider is configured..." check) before any auth or
+ * network activity, never by falling back to some other kind's allowlist.
+ */
+function buildProviderRegistry(
+  providerConfig: ManifestProviderConfig | undefined,
+  deps: CliDependencies,
+): ProviderRegistry {
+  const localPolicy: ProviderPolicy = {
+    maxSourceBytes: MAX_SOURCE_BYTES,
+    allowedHttpHosts: [],
+    maxRedirects: 0,
+    requestTimeoutMs: 30_000,
+  };
+  const providers = new Map<SourceLocator["kind"], SourceProvider>();
+  providers.set("local", new LocalIngestProvider(localPolicy));
+
+  if (providerConfig?.https) {
+    const httpsPolicy: ProviderPolicy = {
+      maxSourceBytes: MAX_SOURCE_BYTES,
+      allowedHttpHosts: providerConfig.https.allowed_hosts,
+      maxRedirects: 5,
+      requestTimeoutMs: 30_000,
+    };
+    providers.set("https", new HttpIngestProvider(httpsPolicy, deps.fetchImpl));
+  }
+
+  if (providerConfig?.azure_devops) {
+    const adoPolicy: AzureDevOpsIngestPolicy = {
+      maxSourceBytes: MAX_SOURCE_BYTES,
+      allowedHttpHosts: [],
+      maxRedirects: 5,
+      requestTimeoutMs: 30_000,
+      allowedRepositories: providerConfig.azure_devops.allowed_repositories.map((entry) => ({
+        organization: entry.organization,
+        project: entry.project,
+        repository: entry.repository,
+        allowedPaths: entry.allowed_paths,
+      })),
+    };
+    const adoProvider = new AzureDevOpsIngestProvider(adoPolicy, deps.fetchImpl, deps.adoTokenProvider);
+    providers.set("azure_devops_git", adoProvider);
+    providers.set("azure_devops_wiki", adoProvider);
+  }
+
+  return providers;
+}
 
 export async function runCli(
   argv: string[] = process.argv,
   io: CliIo = defaultCliIo,
+  deps: CliDependencies = defaultCliDependencies,
 ): Promise<number> {
   let exitCode = 0;
   const cli = cac("bi-knowledge").version("0.1.0").help();
@@ -401,9 +632,21 @@ export async function runCli(
 
       const workspace = path.resolve(options.workspace);
       const rawManifest = await parseStructuredFile(options.manifest);
+      if (typeof rawManifest !== "object" || rawManifest === null || Array.isArray(rawManifest)) {
+        throw new Error("Ingest manifest must be a YAML/JSON object");
+      }
+      const { provider_config: rawProviderConfig, ...batchInput } = rawManifest as Record<
+        string,
+        unknown
+      >;
+      const providerConfig =
+        rawProviderConfig === undefined
+          ? undefined
+          : manifestProviderConfigSchema.parse(rawProviderConfig);
       const registry = await JsonlIngestRegistry.open(path.join(workspace, "registry.jsonl"));
-      const coordinator = IngestBatchCoordinator.localOnly(workspace, registry);
-      const prepared = await coordinator.prepare(rawManifest);
+      const providers = buildProviderRegistry(providerConfig, deps);
+      const coordinator = new IngestBatchCoordinator(workspace, registry, providers);
+      const prepared = await coordinator.prepare(batchInput);
 
       const requestPaths: string[] = [];
       for (const request of prepared.requests) {
@@ -443,7 +686,11 @@ export async function runCli(
     .command("ingest-finalize", "Finalize a Copilot conversion submission into durable evidence")
     .option("--submission <path>", "Conversion submission JSON file")
     .option("--workspace <path>", "Ingest workspace root")
-    .action(async (options: { submission?: string; workspace?: string }) => {
+    .option(
+      "--terminal-failure <reason>",
+      "Mark this source version's conversion a terminal, unrecoverable failure instead of finalizing it. Opt-in only -- never use this for a correctable validation error a resubmission could fix.",
+    )
+    .action(async (options: { submission?: string; workspace?: string; terminalFailure?: string }) => {
       if (!options.submission || !options.workspace) {
         throw new Error("ingest-finalize requires --submission and --workspace");
       }
@@ -474,12 +721,50 @@ export async function runCli(
         );
       }
 
-      await coordinator.markConverting({
-        sourceId: request.sourceId,
-        sourceVersionId: request.sourceVersionId,
-        ingestId: request.ingestId,
-        fromStatus,
-      });
+      if (options.terminalFailure) {
+        // Opt-in only: this never runs automatically. It exists for a
+        // terminal, unrecoverable failure (e.g. the upstream source is
+        // permanently gone) -- never for a correctable validation error a
+        // resubmission could fix, which must instead retry through the
+        // normal path below.
+        const event = await coordinator.markFailed({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          fromStatus,
+          reason: options.terminalFailure,
+        });
+        io.stdout(
+          JSON.stringify(
+            {
+              source_id: request.sourceId,
+              source_version_id: request.sourceVersionId,
+              status: event.to_status,
+              event_id: event.event_id,
+            },
+            null,
+            2,
+          ),
+        );
+        return;
+      }
+
+      // Retry-safe: a prior finalize attempt may have already advanced this
+      // source version to "converting" durably before its content/path
+      // validation failed. "converting" -> "converting" is not a legal
+      // transition, so re-entering it here on a corrected retry would be
+      // wrongly rejected; only transition when conversion has not already
+      // begun. A replay against a source version that is already past
+      // "converting" (e.g. "converted") still fails below, since
+      // "converted" -> "converting" is not legal either.
+      if (fromStatus !== "converting") {
+        await coordinator.markConverting({
+          sourceId: request.sourceId,
+          sourceVersionId: request.sourceVersionId,
+          ingestId: request.ingestId,
+          fromStatus,
+        });
+      }
 
       const { provider, source } = buildFinalizeMetadata(
         registry,
@@ -583,13 +868,70 @@ export async function runCli(
       const workspace = path.resolve(options.workspace);
       const proposal = ingestProposalFileSchema.parse(await parseStructuredFile(options.proposal));
       const registry = await JsonlIngestRegistry.open(path.join(workspace, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(workspace, registry);
+
+      const page = proposal.page as unknown as BusinessPageFrontmatter;
+      const acceptedSnapshots = proposal.accepted_snapshots.map((snapshot) => ({
+        sourceId: snapshot.source_id,
+        sourceVersionId: snapshot.source_version_id,
+      }));
+      const sourceVersionBySourceId = new Map(
+        acceptedSnapshots.map((snapshot) => [snapshot.sourceId, snapshot.sourceVersionId]),
+      );
+      const orderedSourceVersionIds = page.sources.map((sourceId) => {
+        const sourceVersionId = sourceVersionBySourceId.get(sourceId);
+        if (!sourceVersionId) {
+          throw new Error(`No accepted snapshot recorded for referenced source "${sourceId}"`);
+        }
+        return sourceVersionId;
+      });
+
+      const proposalPaths = resolveProposalPaths({
+        repositoryRoot: workspace,
+        ingestId: proposal.ingest_id,
+        domainId: proposal.domain_id,
+        section: proposal.section,
+        knowledgeId: page.knowledge_id,
+        sourceKnowledgeIdsInOrder: page.sources,
+      });
+
+      // A retry that resubmits the exact same proposal (same ingest/domain/
+      // section/page identity and the same accepted source versions in the
+      // same order) is idempotent: return the already-durable paths instead
+      // of re-running buildPromotionProposal, which would otherwise fail on
+      // the pre-existing review/page files, and instead of re-appending a
+      // duplicate promotion-proposed registry event.
+      const existingReview = await readExistingPromotionReview(proposalPaths.reviewPath);
+      const isIdenticalRetry =
+        existingReview !== null &&
+        existingReview.ingest_id === proposal.ingest_id &&
+        existingReview.domain_id === proposal.domain_id &&
+        existingReview.section === proposal.section &&
+        existingReview.knowledge_id === page.knowledge_id &&
+        arraysEqual(existingReview.source_reference_knowledge_ids, page.sources) &&
+        arraysEqual(existingReview.source_version_ids, orderedSourceVersionIds);
+
+      if (isIdenticalRetry) {
+        io.stdout(
+          JSON.stringify(
+            {
+              proposed_path: proposalPaths.proposedPath,
+              reference_paths: proposalPaths.referencePaths,
+              review_path: proposalPaths.reviewPath,
+            },
+            null,
+            2,
+          ),
+        );
+        return;
+      }
 
       const result = await buildPromotionProposal({
         repositoryRoot: workspace,
         ingestId: proposal.ingest_id,
         domainId: proposal.domain_id,
         section: proposal.section,
-        page: proposal.page as unknown as BusinessPageFrontmatter,
+        page,
         body: proposal.body,
         evidence: {
           providerStatus: proposal.evidence.provider_status,
@@ -604,12 +946,26 @@ export async function runCli(
           })),
         },
         sourceReferences: proposal.source_references as unknown as SourceReferenceFrontmatter[],
-        acceptedSnapshots: proposal.accepted_snapshots.map((snapshot) => ({
-          sourceId: snapshot.source_id,
-          sourceVersionId: snapshot.source_version_id,
-        })),
+        acceptedSnapshots,
         registry,
       });
+
+      // Record the authoritative lifecycle transition for every accepted
+      // source version now that the proposal has durably been written.
+      for (const snapshot of acceptedSnapshots) {
+        const fromStatus = latestStatusFor(registry, snapshot.sourceId, snapshot.sourceVersionId);
+        if (!fromStatus) {
+          throw new Error(
+            `No recorded registry status for accepted source version "${snapshot.sourceVersionId}"`,
+          );
+        }
+        await coordinator.markPromotionProposed({
+          sourceId: snapshot.sourceId,
+          sourceVersionId: snapshot.sourceVersionId,
+          ingestId: proposal.ingest_id,
+          fromStatus,
+        });
+      }
 
       io.stdout(
         JSON.stringify(
@@ -636,43 +992,289 @@ export async function runCli(
       const ingestRoot = path.join(source, "ingest");
 
       if (!(await pathExists(ingestRoot))) {
-        io.stdout(JSON.stringify({ valid: true, issues: [] }, null, 2));
+        io.stdout(JSON.stringify({ valid: true, incomplete: false, issues: [] }, null, 2));
         return;
       }
 
-      const issues: string[] = [];
+      let registry: JsonlIngestRegistry;
+      try {
+        registry = await JsonlIngestRegistry.open(path.join(source, "registry.jsonl"));
+      } catch (error) {
+        io.stdout(
+          JSON.stringify(
+            {
+              valid: false,
+              incomplete: false,
+              issues: [
+                {
+                  code: "invalid-registry",
+                  message: `Registry could not be opened or parsed: ${formatError(error)}`,
+                },
+              ],
+            },
+            null,
+            2,
+          ),
+        );
+        exitCode = 1;
+        return;
+      }
 
+      const issues: EvidenceIssue[] = [];
+      const knownSourceVersionIds = new Set(registry.allEvents().map((event) => event.source_version_id));
+
+      let incomplete = false;
+      const sourceVersionInfo = new Map<
+        string,
+        { everConverted: boolean; everConverting: boolean; reachedPromotionProposed: boolean }
+      >();
+
+      for (const sourceVersionId of knownSourceVersionIds) {
+        const history = registry.eventsForSourceVersion(sourceVersionId);
+        let previousStatus: SourceStatus | null = null;
+        for (const event of history) {
+          if (event.from_status !== previousStatus) {
+            issues.push({
+              code: "history-mismatch",
+              message: `Source version ${sourceVersionId} has a discontinuous registry history at event ${event.event_id}.`,
+            });
+          }
+          if (!isLegalTransition(previousStatus, event.to_status)) {
+            issues.push({
+              code: "illegal-transition",
+              message: `Source version ${sourceVersionId} transitioned illegally from "${previousStatus ?? "null"}" to "${event.to_status}".`,
+            });
+          }
+          previousStatus = event.to_status;
+        }
+
+        const latestStatus = previousStatus;
+        if (latestStatus !== null && INGEST_INCOMPLETE_STATUSES.has(latestStatus)) {
+          incomplete = true;
+        }
+
+        sourceVersionInfo.set(sourceVersionId, {
+          everConverted: history.some((event) => event.to_status === "converted"),
+          everConverting: history.some((event) => event.to_status === "converting"),
+          reachedPromotionProposed: history.some((event) => event.to_status === "promotion-proposed"),
+        });
+      }
+
+      const matchedEnvelopeVersionIds = new Set<string>();
       const envelopePaths = await findFilesNamed(path.join(ingestRoot, "snapshots"), "envelope.json");
       for (const envelopePath of envelopePaths) {
         try {
           const envelope = sourceEnvelopeSchema.parse(JSON.parse(await readFile(envelopePath, "utf8")));
+          if (knownSourceVersionIds.has(envelope.source_version_id)) {
+            matchedEnvelopeVersionIds.add(envelope.source_version_id);
+          } else {
+            issues.push({
+              code: "orphan-envelope",
+              message: "Envelope has no matching registry history for its source version.",
+              path: envelopePath,
+            });
+          }
+
           const markdownPath = path.join(path.dirname(envelopePath), "converted.md");
           if (!(await pathExists(markdownPath))) {
-            issues.push(`Missing markdown snapshot alongside envelope at "${envelopePath}"`);
-            continue;
+            issues.push({
+              code: "missing-markdown-snapshot",
+              message: "Missing markdown snapshot alongside envelope.",
+              path: envelopePath,
+            });
+          } else {
+            const markdown = await readFile(markdownPath, "utf8");
+            assertReopenedEnvelopeMatchesMarkdown(envelope, markdown, envelopePath);
           }
-          const markdown = await readFile(markdownPath, "utf8");
-          assertReopenedEnvelopeMatchesMarkdown(envelope, markdown, envelopePath);
         } catch (error) {
-          issues.push(`Envelope at "${envelopePath}" is invalid: ${formatError(error)}`);
+          issues.push({
+            code: "invalid-envelope",
+            message: `Envelope is invalid: ${formatError(error)}`,
+            path: envelopePath,
+          });
+        }
+      }
+
+      const matchedReportVersionIds = new Set<string>();
+      const reportPaths = await findFilesNamed(path.join(ingestRoot, "batches"), "report.jsonl");
+      for (const reportPath of reportPaths) {
+        const rows = await readJsonlRows(reportPath);
+        for (const row of rows) {
+          try {
+            const ids = extractSourceVersionIds(JSON.parse(row.raw));
+            if (!ids) {
+              throw new Error("report row is missing source_id/source_version_id");
+            }
+            if (knownSourceVersionIds.has(ids.sourceVersionId)) {
+              matchedReportVersionIds.add(ids.sourceVersionId);
+            } else {
+              issues.push({
+                code: "orphan-report",
+                message: "Conversion report row has no matching registry history for its source version.",
+                path: `${reportPath}#${row.index}`,
+              });
+            }
+          } catch (error) {
+            issues.push({
+              code: "invalid-report-row",
+              message: `Conversion report row is invalid: ${formatError(error)}`,
+              path: `${reportPath}#${row.index}`,
+            });
+          }
+        }
+      }
+
+      const matchedRequestVersionIds = new Set<string>();
+      const allBatchJsonFiles = await findFilesMatching(path.join(ingestRoot, "batches"), (name) =>
+        name.endsWith(".json"),
+      );
+      const requestPaths = allBatchJsonFiles.filter(
+        (filePath) => path.basename(path.dirname(filePath)) === "requests",
+      );
+      for (const requestPath of requestPaths) {
+        try {
+          const ids = extractSourceVersionIds(JSON.parse(await readFile(requestPath, "utf8")));
+          if (!ids) {
+            throw new Error("request file is missing source_id/source_version_id");
+          }
+          if (knownSourceVersionIds.has(ids.sourceVersionId)) {
+            matchedRequestVersionIds.add(ids.sourceVersionId);
+          } else {
+            issues.push({
+              code: "orphan-request",
+              message: "Conversion request file has no matching registry history for its source version.",
+              path: requestPath,
+            });
+          }
+        } catch (error) {
+          issues.push({
+            code: "invalid-request-file",
+            message: `Conversion request file is invalid: ${formatError(error)}`,
+            path: requestPath,
+          });
+        }
+      }
+
+      for (const [sourceVersionId, info] of sourceVersionInfo) {
+        if (info.everConverted && !matchedEnvelopeVersionIds.has(sourceVersionId)) {
+          issues.push({
+            code: "converted-missing-envelope",
+            message: `Source version ${sourceVersionId} reached "converted" but has no matching envelope.`,
+          });
+        }
+        if (info.everConverted && !matchedReportVersionIds.has(sourceVersionId)) {
+          issues.push({
+            code: "converted-missing-report",
+            message: `Source version ${sourceVersionId} reached "converted" but has no matching conversion report row.`,
+          });
+        }
+        if (info.everConverting && !matchedRequestVersionIds.has(sourceVersionId)) {
+          issues.push({
+            code: "converting-missing-request",
+            message: `Source version ${sourceVersionId} reached "converting" but has no matching conversion request file.`,
+          });
         }
       }
 
       const reviewPaths = await findFilesMatching(ingestRoot, (name) => name.endsWith(".review.json"));
       for (const reviewPath of reviewPaths) {
+        let review: PromotionReviewDocument;
         try {
-          const review = promotionReviewDocumentSchema.parse(JSON.parse(await readFile(reviewPath, "utf8")));
-          const result = validatePromotionProposal(review);
-          for (const issue of result.issues) {
-            issues.push(`Review at "${reviewPath}": ${issue}`);
-          }
+          review = promotionReviewDocumentSchema.parse(JSON.parse(await readFile(reviewPath, "utf8")));
         } catch (error) {
-          issues.push(`Review at "${reviewPath}" is invalid: ${formatError(error)}`);
+          issues.push({
+            code: "invalid-review",
+            message: `Review is invalid: ${formatError(error)}`,
+            path: reviewPath,
+          });
+          continue;
+        }
+
+        const contentResult = validatePromotionProposal(review);
+        for (const contentIssue of contentResult.issues) {
+          issues.push({ code: "review-content-issue", message: contentIssue, path: reviewPath });
+        }
+
+        const proposalPaths = resolveProposalPaths({
+          repositoryRoot: source,
+          ingestId: review.ingest_id,
+          domainId: review.domain_id,
+          section: review.section,
+          knowledgeId: review.knowledge_id,
+          sourceKnowledgeIdsInOrder: review.source_reference_knowledge_ids,
+        });
+
+        let pathsAreSafe = true;
+        try {
+          // Containment is checked against each artifact's own expected
+          // parent directory (not just the broad ingest root) so that a
+          // hand-crafted `knowledge_id` with only a few "../" segments --
+          // not enough to escape the full batches/.../proposed-pages
+          // nesting, but enough to escape its own section/review/
+          // references directory -- is still caught.
+          await assertWithinRoot(proposalPaths.proposedPath, proposalPaths.sectionDir, "proposed page");
+          await assertWithinRoot(proposalPaths.reviewPath, proposalPaths.reviewDir, "review");
+          for (const referencePath of proposalPaths.referencePaths) {
+            await assertWithinRoot(referencePath, proposalPaths.referencesDir, "source reference");
+          }
+        } catch {
+          pathsAreSafe = false;
+          issues.push({
+            code: "path-escape",
+            message: "Review's knowledge_id resolves to a path outside the ingest root.",
+            path: reviewPath,
+          });
+        }
+
+        if (pathsAreSafe) {
+          if (!(await pathExists(proposalPaths.proposedPath))) {
+            issues.push({
+              code: "review-missing-proposed-page",
+              message: "Review has no matching proposed page file.",
+              path: reviewPath,
+            });
+          }
+          for (const referencePath of proposalPaths.referencePaths) {
+            if (!(await pathExists(referencePath))) {
+              issues.push({
+                code: "review-missing-source-reference",
+                message: "Review has no matching source-reference file.",
+                path: reviewPath,
+              });
+            }
+          }
+        }
+
+        for (const sourceVersionId of review.source_version_ids) {
+          const info = sourceVersionInfo.get(sourceVersionId);
+          if (!info) {
+            issues.push({
+              code: "review-source-version-missing-history",
+              message: `Review references source version ${sourceVersionId}, which has no registry history.`,
+              path: reviewPath,
+            });
+            continue;
+          }
+          if (!info.reachedPromotionProposed) {
+            issues.push({
+              code: "review-source-version-not-promoted",
+              message: `Review references source version ${sourceVersionId}, which never reached "promotion-proposed".`,
+              path: reviewPath,
+            });
+          }
+          if (!matchedEnvelopeVersionIds.has(sourceVersionId)) {
+            issues.push({
+              code: "review-source-version-missing-snapshot",
+              message: `Review references source version ${sourceVersionId}, which has no verified accepted snapshot.`,
+              path: reviewPath,
+            });
+          }
         }
       }
 
-      io.stdout(JSON.stringify({ valid: issues.length === 0, issues }, null, 2));
-      if (issues.length > 0) {
+      const valid = issues.length === 0 && !incomplete;
+      io.stdout(JSON.stringify({ valid, incomplete, issues }, null, 2));
+      if (!valid) {
         exitCode = 1;
       }
     });
@@ -733,7 +1335,7 @@ export async function runCli(
     cli.parse(argv, { run: false });
     await cli.runMatchedCommand();
   } catch (error) {
-    io.stderr(formatError(error));
+    emitFatalError(io, error);
     exitCode = 1;
   }
 
