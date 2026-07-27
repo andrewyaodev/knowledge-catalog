@@ -123,6 +123,56 @@ Locally, it uses Azure CLI identity. In Azure Pipelines, map
 `bi-knowledge-domain:<sha256-of-domain-id>` tag rather than the mutable work-item title.
 Adjust `--terminal-state` when the target process uses different completed states.
 
+## Ingest workflow
+
+The ingest workflow (Tasks 1-8) stages external sources, converts them with a
+Copilot product under human supervision, analyzes accepted evidence for
+duplicates, and proposes governed pages for review. The CLI exposes it as six
+commands, each parsing strict YAML/JSON input and printing machine-readable
+JSON on stdout. Every command exits `1` on error or incomplete validation.
+**There is no command that writes directly to `domains/`** — proposed pages,
+source references, and review packages are always written under `ingest/`,
+never copied into a governed domain automatically.
+
+```powershell
+node dist\cli.js ingest-prepare  --manifest <yaml> --workspace <path>
+node dist\cli.js ingest-finalize --submission <json> --workspace <path>
+node dist\cli.js ingest-analyze  --ingest-id <id> --workspace <path> [--catalog <json>]
+node dist\cli.js ingest-propose  --proposal <yaml> --workspace <path> [--catalog <json>]
+node dist\cli.js ingest-validate --source <repository-root>
+node dist\cli.js ingest-cleanup  --ingest-id <id> --source-version <id> --workspace <path>
+```
+
+`ingest-validate` returns success (`{"valid":true,"issues":[]}`) when no
+`ingest/` directory exists yet, so it is safe to run unconditionally in CI. The
+Validate stage in `azure-pipelines.yml` runs it after governed validation; the
+Publish stage still publishes only governed Wiki/catalog/report artifacts —
+CI never publishes ingest drafts.
+
+Operator flow:
+
+1. create a batch manifest;
+2. run `ingest-prepare`;
+3. ask Copilot to follow `templates/copilot-ingest-instructions.md`;
+4. run `ingest-finalize` per source;
+5. run `ingest-analyze`;
+6. review and run `ingest-propose`;
+7. copy approved proposed pages into a feature branch only after human approval;
+8. open the normal domain-reviewed PR.
+
+Step 7 is a manual, human-approved relocation, not a CLI action: a reviewer
+reads the proposed pages and review package under `ingest/batches/<id>/promotion/`
+and copies each approved page into its governed domain's matching section
+(`concepts/`, `processes/`, `rules/`, or `events/`). Because a batch's shared
+source references are proposed under a single flat `references/` folder in the
+ingest workspace, the reviewer maps each one into the `references/` folder of
+every governed domain that page belongs to before opening the PR.
+
+No upstream source is ever deleted by this workflow, and no separate AI service
+is called — conversion happens through the Copilot product the operator is
+already using, and every accepted result is retained as durable evidence under
+`ingest/` until a human proposes and approves its promotion.
+
 ## Azure Pipelines deployment
 
 `azure-pipelines.yml` assumes this package is present at

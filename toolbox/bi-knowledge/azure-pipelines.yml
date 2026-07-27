@@ -42,6 +42,9 @@ stages:
           - script: node dist/cli.js validate --source "$(knowledgeRoot)"
             displayName: Validate knowledge source
             workingDirectory: "$(toolRoot)"
+          - script: node dist/cli.js ingest-validate --source "$(knowledgeRoot)"
+            displayName: Validate ingest evidence
+            workingDirectory: "$(toolRoot)"
 
   - stage: Publish
     displayName: Generate read-only projections

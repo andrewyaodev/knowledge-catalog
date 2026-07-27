@@ -2,3 +2,5 @@
 node_modules/
 .venv/
 toolbox/bi-knowledge/dist/
+.bi-knowledge-staging/
+.superpowers/
