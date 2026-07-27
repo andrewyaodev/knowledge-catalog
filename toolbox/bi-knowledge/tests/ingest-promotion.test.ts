@@ -1,315 +1,1018 @@
 import { describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, rmSync, symlinkSync } from "node:fs";
+import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import { stringify as stringifyYaml } from "yaml";
 
+import type { SourceEnvelope, SourceStatus } from "../src/ingest/contracts.js";
+import { hashText, normalizeExtractedText, simHash64 } from "../src/ingest/fingerprints.js";
 import {
   buildPromotionProposal,
   validatePromotionProposal,
+  type BusinessPageFrontmatter,
+  type PromotionEvidence,
   type PromotionProposalInput,
+  type PromotionProposalIO,
   type PromotionReviewDocument,
+  type SourceReferenceFrontmatter,
 } from "../src/ingest/promotion.js";
 import { buildIngestReport, type IngestReportInput } from "../src/ingest/reports.js";
+import { JsonlIngestRegistry } from "../src/ingest/registry.js";
 
-/** A minimal, schema-valid proposal input shared by every `buildPromotionProposal` test below; individual tests override only the fields they care about. */
-function baseInput(): PromotionProposalInput {
-  return {
-    repositoryRoot: "",
-    ingestId: "ingest:11111111-1111-4111-8111-111111111111",
-    domainId: "customer-support",
-    section: "concepts",
-    page: {
-      type: "business-concept",
-      title: "Escalated case",
-      description: "Defines when a support case enters escalation.",
-      knowledge_id: "support.concept.escalated-case",
-      owner: "owner@example.com",
-      last_reviewed: "2026-07-27",
-      tags: ["support", "escalation"],
-      related: [],
-      sources: ["source:22222222-2222-4222-8222-222222222222"],
-      aliases: [],
-    },
-    body: "# Escalated case\n\nA case is escalated after the approved threshold.",
-    evidence: {
-      sourceVersionIds: ["source-version:33333333-3333-4333-8333-333333333333"],
-      providerStatus: "provider_changed",
-      warnings: ["Provider content changed after conversion."],
-      duplicateDecisions: [],
-    },
-    sourceReference: {
-      type: "source-reference",
-      title: "Support escalation policy source",
-      description: "Accepted evidence for the support escalation policy.",
-      knowledge_id: "source:22222222-2222-4222-8222-222222222222",
-      owner: "owner@example.com",
-      last_reviewed: "2026-07-27",
-      tags: ["support", "source"],
-      related: [],
-      sources: [],
-      aliases: [],
-      source_url: "https://dev.azure.com/MSSCOE/MSS%20COE/_git/MSS%20COE%20Wiki",
-      captured_on: "2026-07-27",
-      classification: "Internal",
-    },
-  };
+const INGEST_ID = "ingest:11111111-1111-4111-8111-111111111111";
+const DOMAIN_ID = "customer-support";
+const SRC_A = "source:22222222-2222-4222-8222-222222222222";
+const VER_A = "source-version:33333333-3333-4333-8333-333333333333";
+const SRC_B = "source:44444444-4444-4444-8444-444444444444";
+const VER_B = "source-version:55555555-5555-4555-8555-555555555555";
+
+/** Strips a `prefix:` off an id, mirroring the identically-named helper in `promotion.ts`. */
+function idSuffix(prefixedId: string): string {
+  const separatorIndex = prefixedId.indexOf(":");
+  return separatorIndex === -1 ? prefixedId : prefixedId.slice(separatorIndex + 1);
 }
 
-async function withTempRoot<T>(fn: (root: string) => Promise<T>): Promise<T> {
+async function withTempRoot<T>(run: (root: string) => Promise<T>): Promise<T> {
   const root = await mkdtemp(path.join(os.tmpdir(), "ingest-promotion-"));
   try {
-    return await fn(root);
+    return await run(root);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 }
 
+async function assertMissing(candidate: string): Promise<void> {
+  await expect(access(candidate)).rejects.toThrow();
+}
+
+/**
+ * Asserts that `candidate` exists and is accessible. Deliberately avoids
+ * `expect(access(candidate)).resolves.toBeUndefined()`: this Bun runtime's
+ * `fs/promises.access` resolves with `null` rather than `undefined` on
+ * success, which is an implementation detail of this Bun build, not a
+ * property of the code under test.
+ */
+async function assertExists(candidate: string): Promise<void> {
+  await access(candidate);
+}
+
+function referenceFor(
+  sourceId: string,
+  overrides: Partial<SourceReferenceFrontmatter> = {},
+): SourceReferenceFrontmatter {
+  return {
+    type: "source-reference",
+    title: `Source reference for ${idSuffix(sourceId)}`,
+    description: "Accepted evidence captured for this source during ingest.",
+    knowledge_id: sourceId,
+    owner: "owner@example.com",
+    last_reviewed: "2026-07-27",
+    tags: ["support", "source"],
+    related: [],
+    sources: [],
+    aliases: [],
+    source_url: `https://dev.azure.com/example/example/_git/example?path=/${idSuffix(sourceId)}.md`,
+    captured_on: "2026-07-27",
+    classification: "Internal",
+    ...overrides,
+  } as SourceReferenceFrontmatter;
+}
+
+function basePage(overrides: Partial<BusinessPageFrontmatter> = {}): BusinessPageFrontmatter {
+  return {
+    type: "business-concept",
+    title: "Escalated case",
+    description: "Defines when a support case enters escalation.",
+    knowledge_id: "support.concept.escalated-case",
+    owner: "owner@example.com",
+    last_reviewed: "2026-07-27",
+    tags: ["support", "escalation"],
+    related: [],
+    sources: [SRC_A],
+    aliases: [],
+    ...overrides,
+  } as BusinessPageFrontmatter;
+}
+
+function baseEvidence(overrides: Partial<PromotionEvidence> = {}): PromotionEvidence {
+  return {
+    providerStatus: "provider_changed",
+    warnings: ["Provider content changed after conversion."],
+    uncertainties: [],
+    duplicateDecisions: [],
+    ...overrides,
+  };
+}
+
+function baseInput(
+  root: string,
+  registry: JsonlIngestRegistry,
+  overrides: Partial<PromotionProposalInput> = {},
+): PromotionProposalInput {
+  return {
+    repositoryRoot: root,
+    ingestId: INGEST_ID,
+    domainId: DOMAIN_ID,
+    section: "concepts",
+    page: basePage(),
+    body: "# Escalated case\n\nA case is escalated after the approved threshold is exceeded.",
+    evidence: baseEvidence(),
+    sourceReferences: [referenceFor(SRC_A)],
+    acceptedSnapshots: [{ sourceId: SRC_A, sourceVersionId: VER_A }],
+    registry,
+    ...overrides,
+  };
+}
+
+let eventDetailCounter = 0;
+
+async function appendRegistryEvent(
+  registry: JsonlIngestRegistry,
+  options: {
+    sourceId: string;
+    sourceVersionId: string;
+    ingestId?: string;
+    fromStatus?: SourceStatus | null;
+    toStatus: SourceStatus;
+  },
+): Promise<void> {
+  eventDetailCounter += 1;
+  await registry.append({
+    schema_version: "1.0",
+    event_id: `event:${randomUUID()}`,
+    recorded_at: new Date().toISOString(),
+    source_id: options.sourceId,
+    source_version_id: options.sourceVersionId,
+    ingest_id: options.ingestId ?? INGEST_ID,
+    from_status: options.fromStatus ?? null,
+    to_status: options.toStatus,
+    detail: { seq: eventDetailCounter },
+  });
+}
+
+interface SeedSnapshotOptions {
+  root: string;
+  registry: JsonlIngestRegistry;
+  sourceId: string;
+  sourceVersionId: string;
+  ingestId?: string;
+  markdown?: string;
+  /** When set, this is written to `converted.md` *instead of* `markdown`, deliberately producing a snapshot that no longer hashes to the envelope's recorded `markdown_sha256`. */
+  snapshotOverrideMarkdown?: string;
+  envelopeOverrides?: Partial<SourceEnvelope>;
+  registryStatus?: SourceStatus | null;
+  skipRegistryEvent?: boolean;
+}
+
+/** Seeds a fully schema-valid, self-consistent accepted snapshot (envelope + sibling `converted.md`) under `<root>/ingest/snapshots/...`, plus (by default) one registry event recording its latest lifecycle status -- real fixture data an end-to-end I3 test can genuinely reopen and reverify, not a mock. */
+async function seedAcceptedSnapshot(
+  options: SeedSnapshotOptions,
+): Promise<{ envelopePath: string; snapshotPath: string }> {
+  const {
+    root,
+    registry,
+    sourceId,
+    sourceVersionId,
+    ingestId = INGEST_ID,
+    markdown = `# Snapshot for ${idSuffix(sourceId)}\n\nAccepted content for this source version.`,
+    snapshotOverrideMarkdown,
+    envelopeOverrides = {},
+    registryStatus = "converted",
+    skipRegistryEvent = false,
+  } = options;
+
+  const snapshotDir = path.join(root, "ingest", "snapshots", idSuffix(sourceId), idSuffix(sourceVersionId));
+  await mkdir(snapshotDir, { recursive: true });
+
+  const envelopePath = path.join(snapshotDir, "envelope.json");
+  const snapshotPath = path.join(snapshotDir, "converted.md");
+
+  await writeFile(snapshotPath, snapshotOverrideMarkdown ?? markdown, "utf8");
+
+  const envelope: SourceEnvelope = {
+    schema_version: "1.0",
+    source_id: sourceId,
+    source_version_id: sourceVersionId,
+    ingest_id: ingestId,
+    status: "converted",
+    provider: {
+      kind: "https",
+      original_locator: `https://example.com/${idSuffix(sourceId)}`,
+      canonical_locator: `https://example.com/${idSuffix(sourceId)}`,
+      provider_item_id: null,
+      repository: null,
+      ref_or_commit: null,
+      git_object_id: null,
+      etag: null,
+      last_modified: null,
+    },
+    source: {
+      title: `Source ${idSuffix(sourceId)}`,
+      mime_type: "text/markdown",
+      extension: ".md",
+      byte_size: Buffer.byteLength(markdown, "utf8"),
+      source_date: "2026-07-20",
+      retrieved_at: "2026-07-20T00:00:00.000Z",
+      raw_sha256: hashText(markdown),
+    },
+    conversion: {
+      copilot_product: "github-copilot",
+      session_id: null,
+      converted_at: "2026-07-21T00:00:00.000Z",
+      markdown_sha256: hashText(markdown),
+      normalized_text_sha256: hashText(normalizeExtractedText(markdown)),
+      near_duplicate_fingerprint: simHash64(markdown),
+      summary: "A short, schema-valid summary of this accepted snapshot fixture.",
+      warnings: [],
+      uncertainties: [],
+      staged_binary_deleted_at: null,
+    },
+    promotion: {
+      candidate_domain_ids: [],
+      candidate_knowledge_ids: [],
+      promoted_knowledge_ids: [],
+    },
+    ...envelopeOverrides,
+  } as SourceEnvelope;
+
+  await writeFile(envelopePath, JSON.stringify(envelope, null, 2), "utf8");
+
+  if (!skipRegistryEvent && registryStatus !== null) {
+    await appendRegistryEvent(registry, { sourceId, sourceVersionId, ingestId, toStatus: registryStatus });
+  }
+
+  return { envelopePath, snapshotPath };
+}
+
+/** Opens a fresh registry and seeds one accepted `converted` snapshot for `SRC_A`/`VER_A`, returning both plus a ready-to-use baseline input built on top of them. */
+async function setupBaseline(
+  root: string,
+): Promise<{ registry: JsonlIngestRegistry; input: PromotionProposalInput }> {
+  const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+  await seedAcceptedSnapshot({ root, registry, sourceId: SRC_A, sourceVersionId: VER_A });
+  return { registry, input: baseInput(root, registry) };
+}
+
+function probeSymlinkSupport(): boolean {
+  const probeRoot = path.join(os.tmpdir(), `ingest-promotion-symlink-probe-${randomUUID()}`);
+  try {
+    mkdirSync(probeRoot, { recursive: true });
+    const target = path.join(probeRoot, "target");
+    mkdirSync(target);
+    const link = path.join(probeRoot, "link");
+    symlinkSync(target, link, "junction");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(probeRoot, { recursive: true, force: true });
+  }
+}
+
+const canCreateSymlinks = probeSymlinkSupport();
+
 describe("promotion proposal", () => {
   test("writes proposals under ingest and never edits domains", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-promotion-"));
-    try {
-      const result = await buildPromotionProposal({
-        repositoryRoot: root,
-        ingestId: "ingest:11111111-1111-4111-8111-111111111111",
-        domainId: "customer-support",
-        section: "concepts",
-        page: {
-          type: "business-concept",
-          title: "Escalated case",
-          description: "Defines when a support case enters escalation.",
-          knowledge_id: "support.concept.escalated-case",
-          owner: "owner@example.com",
-          last_reviewed: "2026-07-27",
-          tags: ["support", "escalation"],
-          related: [],
-          sources: ["source:22222222-2222-4222-8222-222222222222"],
-          aliases: [],
-        },
-        body: "# Escalated case\n\nA case is escalated after the approved threshold.",
-        evidence: {
-          sourceVersionIds: ["source-version:33333333-3333-4333-8333-333333333333"],
-          providerStatus: "provider_changed",
-          warnings: ["Provider content changed after conversion."],
-          duplicateDecisions: [],
-        },
-        sourceReference: {
-          type: "source-reference",
-          title: "Support escalation policy source",
-          description: "Accepted evidence for the support escalation policy.",
-          knowledge_id: "source:22222222-2222-4222-8222-222222222222",
-          owner: "owner@example.com",
-          last_reviewed: "2026-07-27",
-          tags: ["support", "source"],
-          related: [],
-          sources: [],
-          aliases: [],
-          source_url: "https://dev.azure.com/MSSCOE/MSS%20COE/_git/MSS%20COE%20Wiki",
-          captured_on: "2026-07-27",
-          classification: "Internal",
-        },
-      });
+    await withTempRoot(async (root) => {
+      const { input } = await setupBaseline(root);
+
+      const result = await buildPromotionProposal(input);
 
       expect(result.proposedPath).toContain(path.join("ingest", "batches"));
-      expect(result.proposedPath).not.toContain(path.join(root, "domains"));
-      expect(result.referencePath).toContain(path.join("references"));
-      expect(await readFile(result.reviewPath, "utf8")).toContain("provider_changed");
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+      expect(result.proposedPath).toContain("promotion");
+      expect(result.proposedPath.endsWith(".md")).toBe(true);
+      expect(result.referencePaths).toHaveLength(1);
+      expect(result.referencePaths[0]).toContain(path.join("promotion", "proposed-pages"));
+      expect(result.referencePaths[0]).toContain("references");
+      expect(result.reviewPath.endsWith(".review.json")).toBe(true);
+
+      const pageContent = await readFile(result.proposedPath, "utf8");
+      expect(pageContent).toContain("Escalated case");
+
+      const review = JSON.parse(await readFile(result.reviewPath, "utf8")) as PromotionReviewDocument;
+      expect(review.source_reference_knowledge_ids).toEqual([SRC_A]);
+      expect(review.source_version_ids).toEqual([VER_A]);
+
+      await assertMissing(path.join(root, "domains"));
+    });
   });
 
   test("rejects a source reference whose permalink is not HTTPS", async () => {
     await withTempRoot(async (root) => {
-      const input = baseInput();
-      input.repositoryRoot = root;
-      (input.sourceReference as { source_url: string }).source_url = "http://insecure.example.com/doc";
+      const { input } = await setupBaseline(root);
+      (input.sourceReferences[0] as { source_url: string }).source_url = "http://insecure.example.com/doc";
+
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/https/i);
+      await assertMissing(path.join(root, "domains"));
+    });
+  });
+
+  test("accepts a source reference whose permalink uses an uppercase HTTPS scheme (M2 case-insensitivity)", async () => {
+    await withTempRoot(async (root) => {
+      const { input } = await setupBaseline(root);
+      (input.sourceReferences[0] as { source_url: string }).source_url = "HTTPS://Example.com/Doc";
+
+      await expect(buildPromotionProposal(input)).resolves.toBeDefined();
+    });
+  });
+
+  test("rejects a source reference using an uppercase but non-HTTPS scheme", async () => {
+    await withTempRoot(async (root) => {
+      const { input } = await setupBaseline(root);
+      (input.sourceReferences[0] as { source_url: string }).source_url = "Http://insecure.example.com/doc";
 
       await expect(buildPromotionProposal(input)).rejects.toThrow(/https/i);
     });
   });
 
-  test("rejects a source reference not listed among the page's declared sources", async () => {
+  test("rejects a proposed knowledge ID that collides with the current governed catalog, leaving domains/ byte-for-byte unchanged", async () => {
     await withTempRoot(async (root) => {
-      const input = baseInput();
-      input.repositoryRoot = root;
-      (input.page as { sources: string[] }).sources = ["source:99999999-9999-4999-8999-999999999999"];
+      const { input } = await setupBaseline(root);
 
-      await expect(buildPromotionProposal(input)).rejects.toThrow(/sources/i);
-    });
-  });
-
-  test("rejects a proposal with no supporting source-version evidence", async () => {
-    await withTempRoot(async (root) => {
-      const input = baseInput();
-      input.repositoryRoot = root;
-      (input.evidence as { sourceVersionIds: string[] }).sourceVersionIds = [];
-
-      await expect(buildPromotionProposal(input)).rejects.toThrow(/evidence/i);
-    });
-  });
-
-  test("rejects a proposed knowledge ID that collides with the current governed catalog", async () => {
-    await withTempRoot(async (root) => {
-      const domainDir = path.join(root, "domains", "customer-support");
-      await mkdir(path.join(domainDir, "concepts"), { recursive: true });
-      await writeFile(
-        path.join(domainDir, "domain.yaml"),
+      const governedPagePath = path.join(root, "domains", DOMAIN_ID, "concepts", "escalated-case.md");
+      const governedContent =
+        "---\n" +
         stringifyYaml({
-          id: "customer-support",
-          title: "Customer support",
+          type: "business-concept",
+          title: "Escalated case",
+          description: "Already governed.",
+          knowledge_id: input.page.knowledge_id,
           owner: "owner@example.com",
-          reviewers: ["reviewer-a@example.com", "reviewer-b@example.com"],
-          review_interval_days: 90,
-          summary: "Support domain used to validate promotion catalog collisions in this test.",
-        }),
-        "utf8",
-      );
-      await writeFile(
-        path.join(domainDir, "concepts", "escalated-case.md"),
-        [
-          "---",
-          "type: business-concept",
-          "title: Escalated case",
-          "description: Already governed escalation definition.",
-          "knowledge_id: support.concept.escalated-case",
-          "owner: owner@example.com",
-          "last_reviewed: 2026-07-01",
-          "---",
-          "# Escalated case",
-          "",
-          "Already governed.",
-          "",
-        ].join("\n"),
-        "utf8",
-      );
+          last_reviewed: "2026-07-01",
+          tags: [],
+          related: [],
+          sources: [],
+          aliases: [],
+        }).trimEnd() +
+        "\n---\nGoverned body.\n";
+      await mkdir(path.dirname(governedPagePath), { recursive: true });
+      await writeFile(governedPagePath, governedContent, "utf8");
 
-      const input = baseInput();
-      input.repositoryRoot = root;
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/collision/i);
 
-      await expect(buildPromotionProposal(input)).rejects.toThrow(/collis/i);
+      const afterContent = await readFile(governedPagePath, "utf8");
+      expect(afterContent).toBe(governedContent);
     });
   });
 
   test("rejects re-proposing a page that already has a proposal on disk", async () => {
-    // Knowledge IDs are schema-enforced lowercase, so a genuinely
-    // differently-cased collision can never reach this guard through valid
-    // input; the reachable, meaningful case this guard protects against is
-    // an exact repeat proposal (or, on a case-insensitive filesystem, any
-    // other differently-cased file that already occupies the same path)
-    // silently overwriting an already-written proposal.
     await withTempRoot(async (root) => {
-      const input = baseInput();
-      input.repositoryRoot = root;
+      const { registry, input } = await setupBaseline(root);
       await buildPromotionProposal(input);
 
-      const secondInput = baseInput();
-      secondInput.repositoryRoot = root;
-
-      await expect(buildPromotionProposal(secondInput)).rejects.toThrow(/collis|exist/i);
+      await expect(buildPromotionProposal(baseInput(root, registry))).rejects.toThrow(/collision/i);
     });
   });
 
   test("records the domain's reviewer group and page owner in the review package", async () => {
     await withTempRoot(async (root) => {
-      const domainDir = path.join(root, "domains", "customer-support");
-      await mkdir(domainDir, { recursive: true });
+      const { input } = await setupBaseline(root);
+      const manifestPath = path.join(root, "domains", DOMAIN_ID, "domain.yaml");
+      await mkdir(path.dirname(manifestPath), { recursive: true });
       await writeFile(
-        path.join(domainDir, "domain.yaml"),
+        manifestPath,
         stringifyYaml({
-          id: "customer-support",
-          title: "Customer support",
+          id: DOMAIN_ID,
+          title: "Customer Support",
           owner: "owner@example.com",
-          reviewers: ["reviewer-a@example.com", "reviewer-b@example.com"],
+          reviewers: ["reviewer-one@example.com", "reviewer-two@example.com"],
           review_interval_days: 90,
-          summary: "Support domain used to validate reviewer sourcing in this test suite.",
+          summary: "Customer support domain knowledge and escalation processes.",
         }),
         "utf8",
       );
 
-      const input = baseInput();
-      input.repositoryRoot = root;
-
       const result = await buildPromotionProposal(input);
       const review = JSON.parse(await readFile(result.reviewPath, "utf8")) as PromotionReviewDocument;
 
+      expect(review.reviewer_group).toEqual(["reviewer-one@example.com", "reviewer-two@example.com"]);
       expect(review.owner).toBe("owner@example.com");
-      expect(review.reviewer_group).toEqual(["reviewer-a@example.com", "reviewer-b@example.com"]);
-      expect(review.source_version_ids).toEqual([
-        "source-version:33333333-3333-4333-8333-333333333333",
-      ]);
     });
   });
 });
 
+describe("promotion proposal — I1 multi-source support", () => {
+  async function seedSecondSource(root: string, registry: JsonlIngestRegistry): Promise<void> {
+    await seedAcceptedSnapshot({ root, registry, sourceId: SRC_B, sourceVersionId: VER_B });
+  }
+
+  test("accepts multiple declared sources with one reference and one accepted snapshot each", async () => {
+    await withTempRoot(async (root) => {
+      const { registry, input } = await setupBaseline(root);
+      await seedSecondSource(root, registry);
+
+      input.page = basePage({ sources: [SRC_A, SRC_B] });
+      input.sourceReferences = [referenceFor(SRC_A), referenceFor(SRC_B)];
+      input.acceptedSnapshots = [
+        { sourceId: SRC_A, sourceVersionId: VER_A },
+        { sourceId: SRC_B, sourceVersionId: VER_B },
+      ];
+
+      const result = await buildPromotionProposal(input);
+
+      expect(result.referencePaths).toHaveLength(2);
+      for (const referencePath of result.referencePaths) {
+        await assertExists(referencePath);
+      }
+
+      const review = JSON.parse(await readFile(result.reviewPath, "utf8")) as PromotionReviewDocument;
+      expect(review.source_reference_knowledge_ids).toEqual([SRC_A, SRC_B]);
+      expect(review.source_version_ids).toEqual([VER_A, VER_B]);
+    });
+  });
+
+  test("rejects when a source reference is missing for a declared source", async () => {
+    await withTempRoot(async (root) => {
+      const { registry, input } = await setupBaseline(root);
+      await seedSecondSource(root, registry);
+
+      input.page = basePage({ sources: [SRC_A, SRC_B] });
+      input.sourceReferences = [referenceFor(SRC_A)];
+      input.acceptedSnapshots = [
+        { sourceId: SRC_A, sourceVersionId: VER_A },
+        { sourceId: SRC_B, sourceVersionId: VER_B },
+      ];
+
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/missing/i);
+    });
+  });
+
+  test("rejects when a source reference is supplied for a source not declared on the page", async () => {
+    await withTempRoot(async (root) => {
+      const { registry, input } = await setupBaseline(root);
+      await seedSecondSource(root, registry);
+
+      input.sourceReferences = [referenceFor(SRC_A), referenceFor(SRC_B)];
+
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/unexpected|extra/i);
+    });
+  });
+
+  test("rejects when the same source has more than one supplied source reference (duplicate)", async () => {
+    await withTempRoot(async (root) => {
+      const { input } = await setupBaseline(root);
+      input.sourceReferences = [referenceFor(SRC_A), referenceFor(SRC_A)];
+
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/duplicate/i);
+    });
+  });
+});
+
+describe("promotion proposal — I2 shared reference idempotency", () => {
+  test("reuses an identical existing source reference across two different pages in the same ingest and domain", async () => {
+    await withTempRoot(async (root) => {
+      const { registry, input: firstInput } = await setupBaseline(root);
+      const firstResult = await buildPromotionProposal(firstInput);
+
+      const secondInput = baseInput(root, registry, {
+        page: basePage({
+          knowledge_id: "support.process.escalation-flow",
+          type: "business-process",
+        }),
+        section: "processes",
+      });
+
+      const secondResult = await buildPromotionProposal(secondInput);
+
+      expect(secondResult.referencePaths).toEqual(firstResult.referencePaths);
+
+      const referenceContent = await readFile(firstResult.referencePaths[0]!, "utf8");
+      expect(referenceContent).toContain("Accepted evidence captured");
+
+      // Both pages' own files must still exist independently.
+      await assertExists(firstResult.proposedPath);
+      await assertExists(secondResult.proposedPath);
+    });
+  });
+
+  test("rejects a conflicting source reference that collides with an existing different reference, rolling back only the failing page", async () => {
+    await withTempRoot(async (root) => {
+      const { registry, input: firstInput } = await setupBaseline(root);
+      const firstResult = await buildPromotionProposal(firstInput);
+      const originalReferenceContent = await readFile(firstResult.referencePaths[0]!, "utf8");
+
+      const secondInput = baseInput(root, registry, {
+        page: basePage({
+          knowledge_id: "support.process.escalation-flow",
+          type: "business-process",
+        }),
+        section: "processes",
+        sourceReferences: [
+          referenceFor(SRC_A, { description: "A materially different description for this same source." }),
+        ],
+      });
+
+      await expect(buildPromotionProposal(secondInput)).rejects.toThrow(/collision|conflict/i);
+
+      // The shared reference must be untouched.
+      const afterReferenceContent = await readFile(firstResult.referencePaths[0]!, "utf8");
+      expect(afterReferenceContent).toBe(originalReferenceContent);
+
+      // The first page's own files remain intact.
+      await assertExists(firstResult.proposedPath);
+
+      // The second page's own newly-created files must have been rolled back.
+      const secondPagePath = path.join(
+        path.dirname(firstResult.proposedPath),
+        "..",
+        "processes",
+        "escalation-flow.md",
+      );
+      await assertMissing(path.resolve(secondPagePath));
+    });
+  });
+});
+
+describe("promotion proposal — I3 accepted snapshot evidence", () => {
+  test("rejects when acceptedSnapshots does not cover a declared source", async () => {
+    await withTempRoot(async (root) => {
+      const { input } = await setupBaseline(root);
+      input.acceptedSnapshots = [];
+
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/missing/i);
+    });
+  });
+
+  test("rejects a well-formed but entirely unknown source/version pair (no envelope on disk)", async () => {
+    await withTempRoot(async (root) => {
+      const { registry } = await setupBaseline(root);
+      const unknownSourceId = "source:99999999-9999-4999-8999-999999999999";
+      const unknownVersionId = "source-version:88888888-8888-4888-8888-888888888888";
+
+      const input = baseInput(root, registry, {
+        page: basePage({ sources: [unknownSourceId] }),
+        sourceReferences: [referenceFor(unknownSourceId)],
+        acceptedSnapshots: [{ sourceId: unknownSourceId, sourceVersionId: unknownVersionId }],
+      });
+
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/no accepted snapshot|not found/i);
+    });
+  });
+
+  test("rejects a malformed source id that does not match the recognized identifier format", async () => {
+    await withTempRoot(async (root) => {
+      const { registry } = await setupBaseline(root);
+      const input = baseInput(root, registry, {
+        acceptedSnapshots: [{ sourceId: "source:not-a-uuid", sourceVersionId: VER_A }],
+      });
+
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/source/i);
+    });
+  });
+
+  test("rejects when the envelope's source_id does not match the supplied evidence", async () => {
+    await withTempRoot(async (root) => {
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      await seedAcceptedSnapshot({
+        root,
+        registry,
+        sourceId: SRC_A,
+        sourceVersionId: VER_A,
+        envelopeOverrides: { source_id: SRC_B },
+      });
+
+      const input = baseInput(root, registry);
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/does not match|mismatch/i);
+    });
+  });
+
+  test("rejects when the envelope's source_version_id does not match the supplied evidence", async () => {
+    await withTempRoot(async (root) => {
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      await seedAcceptedSnapshot({
+        root,
+        registry,
+        sourceId: SRC_A,
+        sourceVersionId: VER_A,
+        envelopeOverrides: { source_version_id: VER_B },
+      });
+
+      const input = baseInput(root, registry);
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/does not match|mismatch/i);
+    });
+  });
+
+  test("rejects when the reopened snapshot markdown no longer hashes to the envelope's recorded markdown_sha256", async () => {
+    await withTempRoot(async (root) => {
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      await seedAcceptedSnapshot({
+        root,
+        registry,
+        sourceId: SRC_A,
+        sourceVersionId: VER_A,
+        markdown: "# Original accepted content\n\nUnmodified evidence.",
+        snapshotOverrideMarkdown: "# Tampered content\n\nThis does not match the envelope hash.",
+      });
+
+      const input = baseInput(root, registry);
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/hash|sha256|mismatch/i);
+    });
+  });
+
+  test("rejects when there is no registry history for the accepted source version", async () => {
+    await withTempRoot(async (root) => {
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      await seedAcceptedSnapshot({
+        root,
+        registry,
+        sourceId: SRC_A,
+        sourceVersionId: VER_A,
+        skipRegistryEvent: true,
+      });
+
+      const input = baseInput(root, registry);
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/registry/i);
+    });
+  });
+
+  const ineligibleStatuses = ["failed", "discarded", "deferred", "promoted", "promotion-proposed"] as const;
+  for (const ineligibleStatus of ineligibleStatuses) {
+    test(`rejects when the latest registry status is ${ineligibleStatus}`, async () => {
+      await withTempRoot(async (root) => {
+        const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+        await seedAcceptedSnapshot({
+          root,
+          registry,
+          sourceId: SRC_A,
+          sourceVersionId: VER_A,
+          registryStatus: ineligibleStatus,
+        });
+
+        const input = baseInput(root, registry);
+        await expect(buildPromotionProposal(input)).rejects.toThrow(/not eligible|eligible for/i);
+      });
+    });
+  }
+
+  const eligibleStatuses = ["needs-review", "already-ingested", "converted"] as const;
+  for (const eligibleStatus of eligibleStatuses) {
+    test(`accepts when the latest registry status is ${eligibleStatus}`, async () => {
+      await withTempRoot(async (root) => {
+        const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+        await seedAcceptedSnapshot({
+          root,
+          registry,
+          sourceId: SRC_A,
+          sourceVersionId: VER_A,
+          registryStatus: eligibleStatus,
+        });
+
+        const input = baseInput(root, registry);
+        await expect(buildPromotionProposal(input)).resolves.toBeDefined();
+      });
+    });
+  }
+
+  test("does not trust a caller-supplied boolean flag in place of real verification", async () => {
+    await withTempRoot(async (root) => {
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      await seedAcceptedSnapshot({
+        root,
+        registry,
+        sourceId: SRC_A,
+        sourceVersionId: VER_A,
+        skipRegistryEvent: true,
+      });
+
+      const input = baseInput(root, registry);
+      // Even if a caller tried to smuggle in a "trust me" flag, the input
+      // shape has no such field: PromotionProposalInput only accepts
+      // acceptedSnapshots (sourceId/sourceVersionId), never a boolean.
+      await expect(buildPromotionProposal(input)).rejects.toThrow(/registry/i);
+    });
+  });
+});
+
+describe("promotion proposal — I4 unsafe content scanning", () => {
+  const UNSAFE = "password: verysecretvalue1";
+
+  const cases: Array<{ label: string; mutate: (input: PromotionProposalInput) => void }> = [
+    {
+      label: "page.title",
+      mutate: (input) => {
+        (input.page as { title: string }).title = UNSAFE;
+      },
+    },
+    {
+      label: "page.description",
+      mutate: (input) => {
+        (input.page as { description: string }).description = UNSAFE;
+      },
+    },
+    {
+      label: "page.aliases",
+      mutate: (input) => {
+        (input.page as { aliases: string[] }).aliases = [UNSAFE];
+      },
+    },
+    {
+      label: "body",
+      mutate: (input) => {
+        input.body = `# Heading\n\n${UNSAFE}`;
+      },
+    },
+    {
+      label: "sourceReferences[].title",
+      mutate: (input) => {
+        (input.sourceReferences[0] as { title: string }).title = UNSAFE;
+      },
+    },
+    {
+      label: "sourceReferences[].description",
+      mutate: (input) => {
+        (input.sourceReferences[0] as { description: string }).description = UNSAFE;
+      },
+    },
+    {
+      label: "sourceReferences[].classification",
+      mutate: (input) => {
+        (input.sourceReferences[0] as { classification: string }).classification = UNSAFE;
+      },
+    },
+    {
+      label: "sourceReferences[].aliases",
+      mutate: (input) => {
+        (input.sourceReferences[0] as { aliases: string[] }).aliases = [UNSAFE];
+      },
+    },
+    {
+      label: "evidence.warnings",
+      mutate: (input) => {
+        input.evidence = baseEvidence({ warnings: [UNSAFE] });
+      },
+    },
+    {
+      label: "evidence.uncertainties",
+      mutate: (input) => {
+        input.evidence = baseEvidence({ uncertainties: [UNSAFE] });
+      },
+    },
+    {
+      label: "evidence.duplicateDecisions[].evidence",
+      mutate: (input) => {
+        input.evidence = baseEvidence({
+          duplicateDecisions: [
+            {
+              sourceId: SRC_A,
+              kind: "possible-duplicate",
+              evidence: [UNSAFE],
+              simHashDistance: 4,
+              humanClassification: null,
+            },
+          ],
+        });
+      },
+    },
+  ];
+
+  for (const { label, mutate } of cases) {
+    test(`rejects unsafe content in ${label}`, async () => {
+      await withTempRoot(async (root) => {
+        const { input } = await setupBaseline(root);
+        mutate(input);
+
+        await expect(buildPromotionProposal(input)).rejects.toThrow(/unsafe/i);
+        await assertMissing(path.join(root, "domains"));
+      });
+    });
+  }
+});
+
+describe("promotion proposal — M1 failure-safe rollback", () => {
+  function failingWriteFileIo(markerSubstring: string): Partial<PromotionProposalIO> {
+    return {
+      async writeFile(destinationPath, data, encoding) {
+        if (destinationPath.includes(markerSubstring)) {
+          throw new Error("Injected write failure for rollback test");
+        }
+        await writeFile(destinationPath, data, encoding);
+      },
+    };
+  }
+
+  test("rolls back all newly created files from this call when a later write fails", async () => {
+    await withTempRoot(async (root) => {
+      const { input } = await setupBaseline(root);
+
+      await expect(buildPromotionProposal(input, failingWriteFileIo(".review.json"))).rejects.toThrow(
+        /injected write failure/i,
+      );
+
+      const proposedPagesRoot = path.join(
+        root,
+        "ingest",
+        "batches",
+        idSuffix(INGEST_ID),
+        "promotion",
+        "proposed-pages",
+        "domains",
+        DOMAIN_ID,
+      );
+      await assertMissing(path.join(proposedPagesRoot, "concepts", "escalated-case.md"));
+      await assertMissing(path.join(proposedPagesRoot, "references", `${idSuffix(SRC_A)}.md`));
+      await assertMissing(path.join(root, "domains"));
+    });
+  });
+
+  test("never deletes a reused shared reference when a different page's own write fails", async () => {
+    await withTempRoot(async (root) => {
+      const { registry, input: firstInput } = await setupBaseline(root);
+      const firstResult = await buildPromotionProposal(firstInput);
+      const originalReferenceContent = await readFile(firstResult.referencePaths[0]!, "utf8");
+
+      const secondInput = baseInput(root, registry, {
+        page: basePage({
+          knowledge_id: "support.process.escalation-flow",
+          type: "business-process",
+        }),
+        section: "processes",
+      });
+
+      await expect(
+        buildPromotionProposal(secondInput, failingWriteFileIo(".review.json")),
+      ).rejects.toThrow(/injected write failure/i);
+
+      // The shared reference (written by the first, successful call) must survive untouched.
+      await assertExists(firstResult.referencePaths[0]!);
+      expect(await readFile(firstResult.referencePaths[0]!, "utf8")).toBe(originalReferenceContent);
+
+      // The first page's own files remain intact.
+      await assertExists(firstResult.proposedPath);
+
+      // The second page's own newly-created page markdown must be rolled back.
+      const secondPagePath = path.join(
+        path.dirname(firstResult.proposedPath),
+        "..",
+        "processes",
+        "escalation-flow.md",
+      );
+      await assertMissing(path.resolve(secondPagePath));
+    });
+  });
+});
+
+describe("promotion proposal — M3 uncertainties", () => {
+  test("persists non-empty uncertainties into the review document rather than a hardcoded empty list", async () => {
+    await withTempRoot(async (root) => {
+      const { input } = await setupBaseline(root);
+      input.evidence = baseEvidence({ uncertainties: ["The provider's timestamp precision is unclear."] });
+
+      const result = await buildPromotionProposal(input);
+      const review = JSON.parse(await readFile(result.reviewPath, "utf8")) as PromotionReviewDocument;
+
+      expect(review.uncertainties).toEqual(["The provider's timestamp precision is unclear."]);
+    });
+  });
+});
+
+describe("promotion proposal — M5 duplicate_decisions on-disk shape", () => {
+  test("persists duplicate decisions using the documented snake_case on-disk DTO, preserving full evidence", async () => {
+    await withTempRoot(async (root) => {
+      const { input } = await setupBaseline(root);
+      input.evidence = baseEvidence({
+        duplicateDecisions: [
+          {
+            sourceId: SRC_A,
+            kind: "possible-duplicate",
+            evidence: ["Fingerprint distance below threshold.", "Same canonical locator."],
+            simHashDistance: 3,
+            humanClassification: null,
+          },
+        ],
+      });
+
+      const result = await buildPromotionProposal(input);
+      const raw = JSON.parse(await readFile(result.reviewPath, "utf8")) as Record<string, unknown>;
+      const decisions = raw.duplicate_decisions as Array<Record<string, unknown>>;
+
+      expect(decisions).toHaveLength(1);
+      expect(decisions[0]).toEqual({
+        source_id: SRC_A,
+        kind: "possible-duplicate",
+        evidence: ["Fingerprint distance below threshold.", "Same canonical locator."],
+        sim_hash_distance: 3,
+        human_classification: null,
+      });
+    });
+  });
+
+  test("round-trips duplicate decisions through validatePromotionProposal using the on-disk schema", async () => {
+    await withTempRoot(async (root) => {
+      const { input } = await setupBaseline(root);
+      input.evidence = baseEvidence({
+        duplicateDecisions: [
+          {
+            sourceId: SRC_A,
+            kind: "possible-duplicate",
+            evidence: ["Benign evidence text."],
+            simHashDistance: 2,
+            humanClassification: null,
+          },
+        ],
+      });
+
+      const result = await buildPromotionProposal(input);
+      const review = JSON.parse(await readFile(result.reviewPath, "utf8")) as PromotionReviewDocument;
+
+      const unreviewed = validatePromotionProposal(review);
+      expect(unreviewed.valid).toBe(false);
+      expect(unreviewed.issues.some((issue) => /duplicate/i.test(issue))).toBe(true);
+
+      const reviewedReview: PromotionReviewDocument = {
+        ...review,
+        duplicate_decisions: review.duplicate_decisions.map((decision) => ({
+          ...decision,
+          human_classification: "distinct",
+        })),
+      };
+      const reviewed = validatePromotionProposal(reviewedReview);
+      expect(reviewed.issues.some((issue) => /duplicate/i.test(issue))).toBe(false);
+    });
+  });
+});
+
+describe("promotion proposal — M6 symlink-safe path resolution", () => {
+  test.skipIf(!canCreateSymlinks)(
+    "rejects a proposal whose path escapes the managed root through an intermediate symlink",
+    async () => {
+      await withTempRoot(async (root) => {
+        const { input } = await setupBaseline(root);
+
+        const outside = await mkdtemp(path.join(os.tmpdir(), "ingest-promotion-outside-"));
+        try {
+          await symlink(outside, path.join(root, "ingest", "batches"), "junction");
+
+          await expect(buildPromotionProposal(input)).rejects.toThrow(/symlink/i);
+          await assertMissing(path.join(root, "domains"));
+        } finally {
+          await rm(outside, { recursive: true, force: true });
+        }
+      });
+    },
+  );
+});
+
 describe("validatePromotionProposal", () => {
-  function baseReview(): PromotionReviewDocument {
+  function baseReview(overrides: Partial<PromotionReviewDocument> = {}): PromotionReviewDocument {
     return {
       schema_version: "1.0",
-      ingest_id: "ingest:11111111-1111-4111-8111-111111111111",
-      domain_id: "customer-support",
+      ingest_id: INGEST_ID,
+      domain_id: DOMAIN_ID,
       section: "concepts",
       knowledge_id: "support.concept.escalated-case",
-      source_reference_knowledge_id: "source:22222222-2222-4222-8222-222222222222",
-      source_version_ids: ["source-version:33333333-3333-4333-8333-333333333333"],
+      source_reference_knowledge_ids: [SRC_A],
+      source_version_ids: [VER_A],
       duplicate_decisions: [],
       provider_status: "verified",
       warnings: [],
       uncertainties: [],
       owner: "owner@example.com",
-      reviewer_group: ["reviewer-a@example.com", "reviewer-b@example.com"],
+      reviewer_group: ["reviewer@example.com"],
       proposed_at: "2026-07-27T00:00:00.000Z",
+      ...overrides,
     };
   }
 
-  test("accepts a complete, evidenced, reviewed proposal", () => {
+  test("is valid when every check passes", () => {
     const result = validatePromotionProposal(baseReview());
-    expect(result.valid).toBe(true);
-    expect(result.issues).toEqual([]);
+    expect(result).toEqual({ valid: true, issues: [] });
   });
 
-  test("rejects a proposal without a domain reviewer group", () => {
-    const review = baseReview();
-    review.reviewer_group = [];
-
-    const result = validatePromotionProposal(review);
+  test("flags a missing reviewer group", () => {
+    const result = validatePromotionProposal(baseReview({ reviewer_group: [] }));
     expect(result.valid).toBe(false);
     expect(result.issues.some((issue) => /reviewer/i.test(issue))).toBe(true);
   });
 
-  test("rejects a proposal without source evidence", () => {
-    const review = baseReview();
-    review.source_version_ids = [];
-
-    const result = validatePromotionProposal(review);
+  test("flags missing source-version evidence", () => {
+    const result = validatePromotionProposal(baseReview({ source_version_ids: [] }));
     expect(result.valid).toBe(false);
     expect(result.issues.some((issue) => /evidence/i.test(issue))).toBe(true);
   });
 
-  test("rejects a proposal carrying an unresolved duplicate candidate", () => {
-    const review = baseReview();
-    review.duplicate_decisions = [
-      {
-        sourceId: "source:44444444-4444-4444-8444-444444444444",
-        kind: "possible-duplicate",
-        evidence: ["simhash64 distance 4 is within the configured threshold of 8"],
-        simHashDistance: 4,
-        humanClassification: null,
-      },
-    ];
-
-    const result = validatePromotionProposal(review);
+  test("flags an unreviewed duplicate candidate using the snake_case on-disk shape", () => {
+    const result = validatePromotionProposal(
+      baseReview({
+        duplicate_decisions: [
+          {
+            source_id: SRC_A,
+            kind: "possible-duplicate",
+            evidence: ["evidence"],
+            sim_hash_distance: 1,
+            human_classification: null,
+          },
+        ],
+      }),
+    );
     expect(result.valid).toBe(false);
     expect(result.issues.some((issue) => /duplicate/i.test(issue))).toBe(true);
   });
 
-  test("rejects a proposal with a hidden (unsurfaced) provider warning", () => {
-    const review = baseReview();
-    review.provider_status = "provider_changed";
-    review.warnings = [];
-
-    const result = validatePromotionProposal(review);
+  test("flags an unverified provider status with no surfaced warnings", () => {
+    const result = validatePromotionProposal(baseReview({ provider_status: "provider_changed", warnings: [] }));
     expect(result.valid).toBe(false);
     expect(result.issues.some((issue) => /provider/i.test(issue))).toBe(true);
   });
@@ -318,11 +1021,11 @@ describe("validatePromotionProposal", () => {
 describe("buildIngestReport", () => {
   function baseReportInput(): IngestReportInput {
     return {
-      ingestId: "ingest:11111111-1111-4111-8111-111111111111",
+      ingestId: INGEST_ID,
       sources: [
         {
-          sourceId: "source:22222222-2222-4222-8222-222222222222",
-          sourceVersionId: "source-version:33333333-3333-4333-8333-333333333333",
+          sourceId: SRC_A,
+          sourceVersionId: VER_A,
           finalStatus: "promoted",
           format: "application/pdf",
           inputBytes: 4096,
@@ -379,5 +1082,13 @@ describe("buildIngestReport", () => {
 
     const report = buildIngestReport(input);
     expect(report.complete).toBe(true);
+  });
+
+  test("is not complete for a batch with zero sources (M4: empty batch must not report complete)", () => {
+    const input = baseReportInput();
+    input.sources = [];
+
+    const report = buildIngestReport(input);
+    expect(report.complete).toBe(false);
   });
 });

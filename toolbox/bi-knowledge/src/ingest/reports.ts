@@ -121,7 +121,10 @@ export function buildIngestReport(input: IngestReportInput): IngestReport {
 
   let totalInputBytes = 0;
   let totalMarkdownBytes = 0;
-  let complete = true;
+  // An empty batch has zero sources that reached a terminal state, so it
+  // must never be reported complete (M4): `complete` starts `true` only
+  // when there is at least one source to actually judge terminal.
+  let complete = input.sources.length > 0;
 
   for (const source of input.sources) {
     tally(countsByStatus, source.finalStatus);

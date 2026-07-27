@@ -1,47 +1,52 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
-import {
-  allowedTypesBySection,
-  domainManifestSchema,
-  pageFrontmatterSchema,
-  type PageFrontmatter,
-  type SectionName,
-} from "../contracts.js";
-import { parseFrontmatter } from "../frontmatter.js";
+import { pageFrontmatterSchema, type PageFrontmatter, type SectionName } from "../contracts.js";
 import { scanUnsafeContent } from "../safety.js";
+import { assertReopenedEnvelopeMatchesMarkdown } from "./conversion.js";
+import { sourceEnvelopeSchema, type SourceStatus } from "./contracts.js";
 import type { DuplicateCandidate } from "./duplicates.js";
-
-/** The narrowed member of {@link PageFrontmatter} that carries the source-reference-only fields (`source_url`, `captured_on`, `classification`). */
-export type SourceReferenceFrontmatter = Extract<PageFrontmatter, { type: "source-reference" }>;
-
-/** Every other page shape a promotion proposal may add: a business page never carries source-reference fields. */
-export type BusinessPageFrontmatter = Exclude<PageFrontmatter, SourceReferenceFrontmatter>;
+import type { JsonlIngestRegistry } from "./registry.js";
 
 /**
- * The four business-content sections a single promotion proposal may
- * target. `"references"` is deliberately excluded here: every promoted
- * business page brings its own linked {@link SourceReferenceFrontmatter}
- * along automatically, so a caller never targets `"references"` directly.
+ * Ingest snapshots, registry events and duplicate-detection evidence are
+ * never trusted domain content by themselves -- they are the *evidence*
+ * a human reviewer relies on to decide whether a page should be promoted.
+ * Everything in this module produces reviewable proposal files under
+ * `ingest/batches/<ingestId>/promotion/`; it never writes into
+ * `domains/` and never mutates the governed catalog directly. A human
+ * (or an explicit, separate promotion-apply step outside this module)
+ * always has to act on the proposal before it becomes authoritative.
  */
+
+export type SourceReferenceFrontmatter = Extract<PageFrontmatter, { type: "source-reference" }>;
+export type BusinessPageFrontmatter = Exclude<PageFrontmatter, SourceReferenceFrontmatter>;
 export type PromotableSection = Exclude<SectionName, "references">;
 
-/**
- * The reviewable evidence a promotion proposal carries about *why* it is
- * safe to propose -- never itself the durable review decision. Every
- * field here traces back to something the ingest pipeline actually
- * observed (accepted source-version snapshots, provider verification
- * state, surfaced warnings, and each duplicate candidate's current human
- * classification): nothing is invented or inferred at promotion time.
- */
 export interface PromotionEvidence {
-  sourceVersionIds: readonly string[];
   providerStatus: "verified" | "provider_changed" | "provider_unavailable" | "provider_unverifiable";
   warnings: readonly string[];
+  uncertainties: readonly string[];
   duplicateDecisions: readonly DuplicateCandidate[];
+}
+
+/**
+ * Maps exactly one page-declared source (`page.sources[i]`) to the
+ * specific, durable snapshot the caller claims was accepted for it: the
+ * source's id, the accepted source-version's id, and (implicitly, via
+ * `verifyAcceptedSnapshot`) the on-disk envelope/markdown snapshot that
+ * those ids resolve to under `<repositoryRoot>/ingest/snapshots`. This is
+ * the only representation of "this source's content was accepted" that
+ * `buildPromotionProposal` will act on; a caller-supplied boolean flag is
+ * never sufficient on its own -- every entry here is independently
+ * re-verified against the real envelope, snapshot and registry history.
+ */
+export interface AcceptedSnapshotEvidence {
+  sourceId: string;
+  sourceVersionId: string;
 }
 
 export interface PromotionProposalInput {
@@ -52,31 +57,44 @@ export interface PromotionProposalInput {
   page: BusinessPageFrontmatter;
   body: string;
   evidence: PromotionEvidence;
-  sourceReference: SourceReferenceFrontmatter;
+  sourceReferences: readonly SourceReferenceFrontmatter[];
+  acceptedSnapshots: readonly AcceptedSnapshotEvidence[];
+  registry: JsonlIngestRegistry;
 }
 
 export interface PromotionProposalResult {
   proposedPath: string;
-  referencePath: string;
+  referencePaths: readonly string[];
   reviewPath: string;
 }
 
 /**
- * The reviewable evidence package written alongside every proposed page,
- * as durable JSON. Field names are snake_case to match this package's
- * other on-disk JSON conventions (`SourceEnvelope`, `RegistryEvent`), not
- * the camelCase in-memory {@link PromotionEvidence} shape it is built
- * from.
+ * The on-disk, snake_case shape a `duplicate_decisions` entry is
+ * persisted as inside a review document. This is a deliberate,
+ * explicit DTO rather than a direct serialization of the internal,
+ * camelCase {@link DuplicateCandidate} shape used elsewhere in the
+ * ingest pipeline: the on-disk schema is a stable contract that
+ * downstream tooling (and human reviewers editing the JSON by hand)
+ * can rely on regardless of internal refactors, and it is what
+ * {@link validatePromotionProposal} actually validates against.
  */
+export interface PersistedDuplicateDecision {
+  source_id: string;
+  kind: DuplicateCandidate["kind"];
+  evidence: readonly string[];
+  sim_hash_distance: number | null;
+  human_classification: string | null;
+}
+
 export interface PromotionReviewDocument {
   schema_version: "1.0";
   ingest_id: string;
   domain_id: string;
   section: PromotableSection;
   knowledge_id: string;
-  source_reference_knowledge_id: string;
+  source_reference_knowledge_ids: readonly string[];
   source_version_ids: readonly string[];
-  duplicate_decisions: readonly DuplicateCandidate[];
+  duplicate_decisions: readonly PersistedDuplicateDecision[];
   provider_status: PromotionEvidence["providerStatus"];
   warnings: readonly string[];
   uncertainties: readonly string[];
@@ -90,26 +108,111 @@ export interface PromotionValidationResult {
   issues: readonly string[];
 }
 
-const INGEST_ID_RE =
-  /^ingest:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+/**
+ * An injectable seam over the small set of filesystem operations
+ * `buildPromotionProposal` performs when writing a proposal set. Callers
+ * (in particular, tests) may supply a partial override -- for example to
+ * make exactly one write fail on a specific path -- while every other
+ * operation continues to use the real filesystem via
+ * {@link defaultPromotionProposalIO}. This exists purely to let tests
+ * deterministically prove the rollback behaviour required by M1 without
+ * any mutable module-level/global state.
+ */
+export interface PromotionProposalIO {
+  mkdir(directoryPath: string): Promise<void>;
+  writeFile(destinationPath: string, data: string, encoding: BufferEncoding): Promise<void>;
+  rename(oldPath: string, newPath: string): Promise<void>;
+  readFile(sourcePath: string, encoding: BufferEncoding): Promise<string>;
+  rm(targetPath: string): Promise<void>;
+}
+
+const defaultPromotionProposalIO: PromotionProposalIO = Object.freeze({
+  async mkdir(directoryPath: string): Promise<void> {
+    await mkdir(directoryPath, { recursive: true });
+  },
+  async writeFile(destinationPath: string, data: string, encoding: BufferEncoding): Promise<void> {
+    await writeFile(destinationPath, data, encoding);
+  },
+  async rename(oldPath: string, newPath: string): Promise<void> {
+    await rename(oldPath, newPath);
+  },
+  async readFile(sourcePath: string, encoding: BufferEncoding): Promise<string> {
+    return readFile(sourcePath, encoding);
+  },
+  async rm(targetPath: string): Promise<void> {
+    await rm(targetPath, { force: true, recursive: false });
+  },
+});
+
+const INGEST_ID_RE = /^ingest:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const SOURCE_ID_RE = /^source:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const SOURCE_VERSION_ID_RE =
   /^source-version:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const DOMAIN_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const PROMOTABLE_SECTIONS: readonly PromotableSection[] = [
-  "concepts",
-  "processes",
-  "rules",
-  "events",
-];
+const PROMOTABLE_SECTIONS: readonly PromotableSection[] = ["concepts", "processes", "rules", "events"];
 
-/** Strips a `prefix:` off an id (mirrors the identically-named private helpers in `batch.ts`/`conversion.ts`) so ids are safe filesystem path segments. */
-function idSuffix(prefixedId: string): string {
-  const separatorIndex = prefixedId.indexOf(":");
-  return separatorIndex === -1 ? prefixedId : prefixedId.slice(separatorIndex + 1);
+/**
+ * Lifecycle statuses (see `sourceStatuses` in `./contracts.js`) under
+ * which a source version's accepted snapshot is durable enough to be
+ * referenced by a *new* promotion proposal. This is an explicit
+ * allow-list, not merely "everything except a deny-list": any status not
+ * named here is refused, including ones that already imply a promotion
+ * proposal exists (`promotion-proposed`) or that the source was rejected
+ * outright (`failed`, `discarded`, `deferred`) or superseded
+ * (`promoted`). `converted` and `already-ingested` are included so a
+ * source's very first proposal remains possible before/without an
+ * explicit `needs-review` transition being recorded.
+ */
+const PROMOTION_ELIGIBLE_STATUSES: ReadonlySet<SourceStatus> = new Set([
+  "needs-review",
+  "already-ingested",
+  "converted",
+]);
+
+function idSuffix(knowledgeId: string): string {
+  const colonIndex = knowledgeId.indexOf(":");
+  return colonIndex === -1 ? knowledgeId : knowledgeId.slice(colonIndex + 1);
 }
 
-/** Resolves `candidatePath` and confirms it falls strictly within `root` before any caller is allowed to write it -- defense in depth alongside the id/slug validation above, mirroring `batch.ts`'s `assertWithinStagingRoot`. */
-function assertWithinRoot(candidatePath: string, root: string, label: string): void {
+/**
+ * Resolves the real (symlink-free) path of `candidate` if it exists, or
+ * of its nearest existing ancestor otherwise, walking upward via
+ * `path.dirname` until an ancestor is found (or the filesystem root is
+ * reached). Never throws merely because `candidate` itself does not
+ * exist yet -- proposal paths routinely don't, since this module creates
+ * them -- only a genuine I/O error other than `ENOENT` propagates.
+ */
+async function resolveNearestExistingRealPath(candidate: string): Promise<string> {
+  let current = candidate;
+  for (;;) {
+    try {
+      return await realpath(current);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return current;
+    }
+    current = parent;
+  }
+}
+
+/**
+ * Resolves `candidatePath` and confirms it falls strictly within `root`
+ * before any caller is allowed to write it. Beyond the syntactic
+ * relative-path check (which alone is enough to catch `../` traversal in
+ * a caller-supplied id), this also resolves the real, symlink-free path
+ * of whichever existing ancestor is nearest to `candidatePath` and
+ * rejects when that real path has escaped outside `root`'s own real
+ * path. This specifically catches an intermediate directory (for example
+ * `ingest/batches`) that has itself been replaced by a symlink pointing
+ * outside the managed root: a purely syntactic check can never see that,
+ * because `path.resolve` never touches the filesystem.
+ */
+async function assertWithinRoot(candidatePath: string, root: string, label: string): Promise<void> {
   const resolvedRoot = path.resolve(root);
   const resolved = path.resolve(candidatePath);
   const relative = path.relative(resolvedRoot, resolved);
@@ -117,13 +220,32 @@ function assertWithinRoot(candidatePath: string, root: string, label: string): v
   if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
     throw new Error(`Refusing to write ${label} outside the managed proposal root: ${candidatePath}`);
   }
+
+  let realRoot: string;
+  try {
+    realRoot = await realpath(resolvedRoot);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      // The managed root does not exist on disk yet, so nothing could
+      // have been redirected out from underneath it.
+      return;
+    }
+    throw error;
+  }
+
+  const realCandidateAncestor = await resolveNearestExistingRealPath(resolved);
+  const realRelative = path.relative(realRoot, realCandidateAncestor);
+  if (realRelative !== "" && (realRelative.startsWith("..") || path.isAbsolute(realRelative))) {
+    throw new Error(
+      `Refusing to write ${label}: an intermediate directory resolves outside the managed proposal root through a symlink: ${candidatePath}`,
+    );
+  }
 }
 
-/** Rejects writing `fileName` into `directory` when an existing entry's name matches case-insensitively -- catching both an exact repeat proposal and a differently-cased collision (the latter matters on case-sensitive filesystems, where the OS itself will not stop it), so an already-written proposal is never silently overwritten. */
 async function assertNoCaseInsensitiveCollision(directory: string, fileName: string): Promise<void> {
-  let entries;
+  let entries: string[];
   try {
-    entries = await readdir(directory, { withFileTypes: true });
+    entries = await readdir(directory);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return;
@@ -131,134 +253,107 @@ async function assertNoCaseInsensitiveCollision(directory: string, fileName: str
     throw error;
   }
 
-  const target = fileName.toLowerCase();
+  const targetLower = fileName.toLowerCase();
   for (const entry of entries) {
-    if (entry.isFile() && entry.name.toLowerCase() === target) {
+    if (entry.toLowerCase() === targetLower) {
       throw new Error(
-        `Refusing to overwrite an existing proposal file (collision): ${path.join(directory, fileName)}`,
+        `Refusing to overwrite an existing proposal file (collision) at ${path.join(directory, entry)}`,
       );
     }
   }
 }
 
-/** Best-effort recursive scan of every `.md` file beneath `root`; used only to detect knowledge-ID collisions against the currently governed catalog, never to validate or otherwise trust that catalog's content. A missing directory yields an empty result rather than failing the whole proposal. */
-async function listMarkdownFiles(root: string): Promise<string[]> {
-  const files: string[] = [];
-  const visit = async (directory: string): Promise<void> => {
-    let entries;
-    try {
-      entries = await readdir(directory, { withFileTypes: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        return;
-      }
-      throw error;
+async function listMarkdownFiles(directory: string): Promise<string[]> {
+  const results: string[] = [];
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return results;
     }
-    for (const entry of entries) {
-      const absolute = path.join(directory, entry.name);
-      if (entry.isDirectory()) {
-        await visit(absolute);
-      } else if (entry.isFile() && entry.name.endsWith(".md")) {
-        files.push(absolute);
-      }
+    throw error;
+  }
+
+  for (const entry of entries) {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...(await listMarkdownFiles(entryPath)));
+    } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
+      results.push(entryPath);
     }
-  };
-  await visit(root);
-  return files;
+  }
+  return results;
 }
 
 /**
- * Collects every `knowledge_id` currently present under `repositoryRoot`'s
- * governed `domains/` tree, purely to detect a collision -- this is the
- * only way ingest evidence is ever allowed to "read" governed content: it
- * never validates, trusts, or otherwise treats those pages as anything but
- * an existing-ID signal. A page that fails to parse is skipped rather
- * than failing the whole proposal; malformed governed content is a
- * pre-existing catalog problem, not this function's concern.
+ * Reads every already-governed page under `<repositoryRoot>/domains` and
+ * returns the set of knowledge ids already in use there, purely to
+ * detect id collisions before writing a proposal. This function only
+ * reads `domains/`; nothing in this module ever writes to it.
  */
 async function collectGovernedKnowledgeIds(repositoryRoot: string): Promise<Set<string>> {
-  const files = await listMarkdownFiles(path.join(repositoryRoot, "domains"));
+  const domainsRoot = path.join(repositoryRoot, "domains");
   const knowledgeIds = new Set<string>();
 
-  for (const file of files) {
-    try {
-      const { frontmatter } = parseFrontmatter(await readFile(file, "utf8"), file);
-      if (frontmatter && typeof frontmatter === "object" && "knowledge_id" in frontmatter) {
-        const knowledgeId = (frontmatter as { knowledge_id?: unknown }).knowledge_id;
-        if (typeof knowledgeId === "string") {
-          knowledgeIds.add(knowledgeId);
-        }
-      }
-    } catch {
+  for (const markdownPath of await listMarkdownFiles(domainsRoot)) {
+    const raw = await readFile(markdownPath, "utf8");
+    const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw);
+    if (!match) {
       continue;
+    }
+    const idMatch = /^knowledge_id:\s*(.+)$/m.exec(match[1]!);
+    if (idMatch) {
+      knowledgeIds.add(idMatch[1]!.trim());
     }
   }
 
   return knowledgeIds;
 }
 
-/**
- * Best-effort read of a domain's authorized reviewer group. Returns an
- * empty array (never throws) when the manifest is missing or fails to
- * parse, so a fresh repository root with no domain manifest yet can still
- * produce a proposal for human review -- {@link validatePromotionProposal}
- * is what turns an empty reviewer group into a hard rejection later.
- */
-async function readDomainReviewers(
-  repositoryRoot: string,
-  domainId: string,
-): Promise<readonly string[]> {
+async function readDomainReviewers(repositoryRoot: string, domainId: string): Promise<readonly string[]> {
+  const manifestPath = path.join(repositoryRoot, "domains", domainId, "domain.yaml");
   try {
-    const manifestPath = path.join(repositoryRoot, "domains", domainId, "domain.yaml");
-    const manifest = domainManifestSchema.parse(parseYaml(await readFile(manifestPath, "utf8")));
-    return manifest.reviewers;
-  } catch {
-    return [];
+    const raw = await readFile(manifestPath, "utf8");
+    const manifest = parseYaml(raw) as { reviewers?: readonly string[] };
+    return manifest.reviewers ?? [];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return [];
+    }
+    throw error;
   }
 }
 
-/** Orders a page's validated frontmatter fields for stable, human-reviewable YAML output, grouping the source-reference-only fields (when present) with the rest of the schema's declared order. */
-function orderedPageFrontmatter(page: PageFrontmatter): Record<string, unknown> {
-  const ordered: Record<string, unknown> = {
-    type: page.type,
-    title: page.title,
-    description: page.description,
-    knowledge_id: page.knowledge_id,
-    owner: page.owner,
-    last_reviewed: page.last_reviewed,
-  };
-  if (page.resource !== undefined) {
-    ordered.resource = page.resource;
-  }
-  if (page.type === "source-reference") {
-    ordered.source_url = page.source_url;
-    ordered.captured_on = page.captured_on;
-    ordered.classification = page.classification;
-  }
-  ordered.tags = page.tags;
-  ordered.related = page.related;
-  ordered.sources = page.sources;
-  ordered.aliases = page.aliases;
-  if (page.superseded_by !== undefined) {
-    ordered.superseded_by = page.superseded_by;
-  }
-  return ordered;
+function orderedPageFrontmatter(frontmatter: PageFrontmatter): Record<string, unknown> {
+  const { ...rest } = frontmatter as Record<string, unknown>;
+  return rest;
 }
 
 function serializeMarkdownPage(frontmatter: Record<string, unknown>, body: string): string {
-  return `---\n${stringifyYaml(frontmatter).trimEnd()}\n---\n${body.trim()}\n`;
+  const yaml = stringifyYaml(frontmatter).trimEnd();
+  return `---\n${yaml}\n---\n\n${body.trimEnd()}\n`;
 }
 
-/** Writes `content` to `destinationPath` via a temp-file-then-rename (mirroring `conversion.ts`'s atomic-write pattern), then reopens and re-verifies it against what was actually written to disk before treating it as durable. */
-async function writeAtomicallyAndVerify(destinationPath: string, content: string): Promise<void> {
+/**
+ * Writes `content` to `destinationPath` via a temp-file-then-rename, then
+ * reopens the destination and byte-compares it against `content` before
+ * returning -- catching any write/rename corruption immediately rather
+ * than trusting the write call's own success.
+ */
+async function writeAtomicallyAndVerify(
+  destinationPath: string,
+  content: string,
+  io: PromotionProposalIO,
+): Promise<void> {
   const directory = path.dirname(destinationPath);
-  await mkdir(directory, { recursive: true });
+  await io.mkdir(directory);
   const tempPath = path.join(directory, `.${path.basename(destinationPath)}-${randomUUID()}.tmp`);
 
-  await writeFile(tempPath, content, "utf8");
-  await rename(tempPath, destinationPath);
+  await io.writeFile(tempPath, content, "utf8");
+  await io.rename(tempPath, destinationPath);
 
-  const reopened = await readFile(destinationPath, "utf8");
+  const reopened = await io.readFile(destinationPath, "utf8");
   if (reopened !== content) {
     throw new Error(
       `Reopened proposal file at ${destinationPath} does not match the content that was written`,
@@ -267,72 +362,248 @@ async function writeAtomicallyAndVerify(destinationPath: string, content: string
 }
 
 /**
- * Builds a fully reviewable promotion proposal for exactly one business
- * page and its one linked source reference, writing all of it beneath
- * `ingest/batches/<ingest-id>/promotion/proposed-pages/...` only -- *never*
- * beneath `domains/`. This function never merges, publishes, or otherwise
- * mutates governed catalog content: it produces a Git-diffable proposal
- * (page + source reference + a sibling review JSON carrying every piece of
- * evidence a human reviewer needs) that only becomes governed knowledge
- * once a human-reviewed pull request merges it. A caller with multiple
- * source references for one business page (or multiple business pages for
- * one ingest) is expected to call this once per (page, source reference)
- * pair; batch orchestration across many pages is intentionally out of
- * scope here.
+ * Writes a source-reference proposal file, or -- when a file already
+ * exists at `referencePath` -- reopens and byte-compares it against the
+ * content this call would otherwise have written. Identical content is
+ * reused untouched, because a different business page in the same
+ * domain legitimately citing the same source is expected; differing
+ * content is rejected outright, since silently overwriting or
+ * duplicating another page's already-proposed evidence for the same
+ * source would break traceability back to a single, unambiguous
+ * reference. Returns whether this call itself created the file, so the
+ * caller's rollback bookkeeping never deletes a reused reference that
+ * belongs to an earlier, successful call.
  */
-export async function buildPromotionProposal(
-  input: PromotionProposalInput,
-): Promise<PromotionProposalResult> {
-  if (!INGEST_ID_RE.test(input.ingestId)) {
-    throw new Error(`ingestId is not a recognized ingest identifier: ${input.ingestId}`);
-  }
-  if (!DOMAIN_ID_RE.test(input.domainId) || input.domainId.length > 64) {
-    throw new Error(`domainId must be a lowercase slug: ${input.domainId}`);
-  }
-  if (!PROMOTABLE_SECTIONS.includes(input.section)) {
-    throw new Error(`section must be one of ${PROMOTABLE_SECTIONS.join(", ")}: ${input.section}`);
-  }
-
-  const page = pageFrontmatterSchema.parse(input.page);
-  if (page.type === "source-reference") {
-    throw new Error("page must not be a source-reference; use sourceReference for evidence pages");
-  }
-  if (!allowedTypesBySection[input.section].includes(page.type)) {
-    throw new Error(`page type "${page.type}" is not allowed in section "${input.section}"`);
-  }
-
-  const sourceReference = pageFrontmatterSchema.parse(input.sourceReference);
-  if (sourceReference.type !== "source-reference") {
-    throw new Error("sourceReference.type must be source-reference");
-  }
-  if (!sourceReference.source_url.startsWith("https://")) {
-    throw new Error("sourceReference.source_url must be an HTTPS permalink");
-  }
-  if (!page.sources.includes(sourceReference.knowledge_id)) {
-    throw new Error(
-      `sourceReference.knowledge_id (${sourceReference.knowledge_id}) must be listed in page.sources`,
-    );
-  }
-
-  if (input.evidence.sourceVersionIds.length === 0) {
-    throw new Error("evidence.sourceVersionIds must include at least one accepted source version");
-  }
-  for (const sourceVersionId of input.evidence.sourceVersionIds) {
-    if (!SOURCE_VERSION_ID_RE.test(sourceVersionId)) {
-      throw new Error(
-        `evidence.sourceVersionIds contains an unrecognized source version id: ${sourceVersionId}`,
-      );
+async function resolveOrReuseReference(
+  referencePath: string,
+  content: string,
+  io: PromotionProposalIO,
+): Promise<boolean> {
+  let existing: string | undefined;
+  try {
+    existing = await io.readFile(referencePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      throw error;
     }
   }
 
+  if (existing !== undefined) {
+    if (existing !== content) {
+      throw new Error(
+        `Refusing to write a source reference that conflicts with an already-proposed reference for the same source (collision/conflict): ${referencePath}`,
+      );
+    }
+    return false;
+  }
+
+  await writeAtomicallyAndVerify(referencePath, content, io);
+  return true;
+}
+
+function assertHttpsUrl(url: string, label: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error(`${label} must be a valid HTTPS permalink: ${url}`);
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error(`${label} must be an HTTPS permalink: ${url}`);
+  }
+}
+
+/**
+ * Confirms `providedIds` covers `declaredIds` exactly one-to-one: every
+ * declared id has exactly one matching provided id, none is missing,
+ * none is supplied more than once, and none targets a source that was
+ * never declared on the page. `label` names what `providedIds`
+ * represents (for example "source reference" or "accepted snapshot") so
+ * the resulting error clearly identifies which coverage failed.
+ */
+function assertExactCoverage(declaredIds: readonly string[], providedIds: readonly string[], label: string): void {
+  const declared = new Set(declaredIds);
+  const seen = new Set<string>();
+
+  for (const id of providedIds) {
+    if (seen.has(id)) {
+      throw new Error(`Duplicate ${label} supplied for the same source: ${id}`);
+    }
+    seen.add(id);
+    if (!declared.has(id)) {
+      throw new Error(`Unexpected/extra ${label} supplied for a source not declared on page.sources: ${id}`);
+    }
+  }
+
+  for (const id of declared) {
+    if (!seen.has(id)) {
+      throw new Error(`Missing ${label} for a source declared on page.sources: ${id}`);
+    }
+  }
+}
+
+function toPersistedDuplicateDecision(candidate: DuplicateCandidate): PersistedDuplicateDecision {
+  return {
+    source_id: candidate.sourceId,
+    kind: candidate.kind,
+    evidence: candidate.evidence,
+    sim_hash_distance: candidate.simHashDistance,
+    human_classification: candidate.humanClassification,
+  };
+}
+
+function scanField(value: string, label: string) {
+  return scanUnsafeContent(value, label);
+}
+
+function scanEach(values: readonly string[], label: string) {
+  return values.flatMap((value, index) => scanUnsafeContent(value, `${label}[${index}]`));
+}
+
+/**
+ * Independently re-verifies exactly one caller-supplied
+ * {@link AcceptedSnapshotEvidence} entry against the actual, durable
+ * ingest evidence on disk and in the registry. This is the only trust
+ * boundary a promotion proposal is allowed to cross for "this source's
+ * content was accepted": a caller-supplied boolean, or the mere
+ * syntactic shape of an id, is never sufficient on its own. Concretely,
+ * this: validates both ids' formats; resolves the snapshot directory
+ * under `<repositoryRoot>/ingest/snapshots` and confirms it stays inside
+ * that root; reads and parses the real `SourceEnvelope`; confirms its
+ * `source_id`/`source_version_id` match the supplied evidence; reopens
+ * the accepted markdown snapshot and re-verifies its hash/fingerprint
+ * against the envelope via the existing conversion-time verifier; and
+ * confirms the registry's actual latest recorded lifecycle status for
+ * this exact source version currently permits a promotion proposal.
+ */
+async function verifyAcceptedSnapshot(
+  repositoryRoot: string,
+  evidence: AcceptedSnapshotEvidence,
+  registry: JsonlIngestRegistry,
+): Promise<void> {
+  if (!SOURCE_ID_RE.test(evidence.sourceId)) {
+    throw new Error(`acceptedSnapshots entry has an unrecognized source id format: ${evidence.sourceId}`);
+  }
+  if (!SOURCE_VERSION_ID_RE.test(evidence.sourceVersionId)) {
+    throw new Error(
+      `acceptedSnapshots entry has an unrecognized source version id format: ${evidence.sourceVersionId}`,
+    );
+  }
+
+  const snapshotsRoot = path.resolve(path.join(repositoryRoot, "ingest", "snapshots"));
+  const snapshotDir = path.resolve(
+    path.join(snapshotsRoot, idSuffix(evidence.sourceId), idSuffix(evidence.sourceVersionId)),
+  );
+  const relativeToSnapshotsRoot = path.relative(snapshotsRoot, snapshotDir);
+  if (relativeToSnapshotsRoot.startsWith("..") || path.isAbsolute(relativeToSnapshotsRoot)) {
+    throw new Error(
+      `acceptedSnapshots entry resolves outside the managed ingest snapshots root for source: ${evidence.sourceId}`,
+    );
+  }
+
+  const envelopePath = path.join(snapshotDir, "envelope.json");
+  const snapshotPath = path.join(snapshotDir, "converted.md");
+
+  let envelopeRaw: string;
+  try {
+    envelopeRaw = await readFile(envelopePath, "utf8");
+  } catch {
+    throw new Error(
+      `No accepted snapshot was found on disk (not found) for source ${evidence.sourceId} at version ${evidence.sourceVersionId}`,
+    );
+  }
+
+  const envelope = sourceEnvelopeSchema.parse(JSON.parse(envelopeRaw));
+
+  if (envelope.source_id !== evidence.sourceId) {
+    throw new Error(
+      `Accepted snapshot envelope's source_id does not match the supplied evidence (mismatch): ${envelopePath}`,
+    );
+  }
+  if (envelope.source_version_id !== evidence.sourceVersionId) {
+    throw new Error(
+      `Accepted snapshot envelope's source_version_id does not match the supplied evidence (mismatch): ${envelopePath}`,
+    );
+  }
+
+  const reopenedMarkdown = await readFile(snapshotPath, "utf8");
+  assertReopenedEnvelopeMatchesMarkdown(envelope, reopenedMarkdown, envelopePath);
+
+  const events = registry
+    .eventsForSource(evidence.sourceId)
+    .filter((event) => event.source_version_id === evidence.sourceVersionId);
+  if (events.length === 0) {
+    throw new Error(
+      `No registry history was found for accepted source version ${evidence.sourceVersionId} of source ${evidence.sourceId}`,
+    );
+  }
+
+  const latestEvent = events[events.length - 1]!;
+  if (!PROMOTION_ELIGIBLE_STATUSES.has(latestEvent.to_status)) {
+    throw new Error(
+      `Source version ${evidence.sourceVersionId} is not eligible for a promotion proposal from its latest registry status "${latestEvent.to_status}"`,
+    );
+  }
+}
+
+/**
+ * Builds a reviewable promotion proposal: a governed-shaped business
+ * page file, one source-reference proposal file per declared source,
+ * and a review document capturing the evidence a human reviewer needs
+ * to accept or reject the proposal. Nothing here is auto-merged into
+ * `domains/`; every write lands under
+ * `<repositoryRoot>/ingest/batches/<ingestId>/promotion/`, and a
+ * separate, explicit human/apply step outside this module is always
+ * required before any of it becomes authoritative.
+ */
+export async function buildPromotionProposal(
+  input: PromotionProposalInput,
+  io: Partial<PromotionProposalIO> = {},
+): Promise<PromotionProposalResult> {
+  const effectiveIo: PromotionProposalIO = { ...defaultPromotionProposalIO, ...io };
+
+  if (!INGEST_ID_RE.test(input.ingestId)) {
+    throw new Error(`Unrecognized ingest id format: ${input.ingestId}`);
+  }
+  if (!DOMAIN_ID_RE.test(input.domainId)) {
+    throw new Error(`Unrecognized domain id format: ${input.domainId}`);
+  }
+  if (!PROMOTABLE_SECTIONS.includes(input.section)) {
+    throw new Error(`Unsupported promotable section: ${input.section}`);
+  }
+
+  const page = pageFrontmatterSchema.parse(input.page) as BusinessPageFrontmatter;
+  if ((page as PageFrontmatter).type === "source-reference") {
+    throw new Error("A business page cannot itself be of type source-reference.");
+  }
+
+  const parsedReferences: SourceReferenceFrontmatter[] = [];
+  for (const raw of input.sourceReferences) {
+    const parsed = pageFrontmatterSchema.parse(raw);
+    if (parsed.type !== "source-reference") {
+      throw new Error(`Every entry in sourceReferences must be of type source-reference: ${parsed.knowledge_id}`);
+    }
+    assertHttpsUrl(parsed.source_url, `sourceReferences[${parsedReferences.length}].source_url`);
+    parsedReferences.push(parsed);
+  }
+
+  assertExactCoverage(page.sources, parsedReferences.map((reference) => reference.knowledge_id), "source reference");
+
   const unsafeIssues = [
-    ...scanUnsafeContent(input.body, "body"),
-    ...scanUnsafeContent(page.title, "page.title"),
-    ...scanUnsafeContent(page.description, "page.description"),
-    ...scanUnsafeContent(sourceReference.title, "sourceReference.title"),
-    ...scanUnsafeContent(sourceReference.description, "sourceReference.description"),
-    ...input.evidence.warnings.flatMap((warning, index) =>
-      scanUnsafeContent(warning, `evidence.warnings[${index}]`),
+    ...scanField(page.title, "page.title"),
+    ...scanField(page.description, "page.description"),
+    ...scanEach(page.aliases, "page.aliases"),
+    ...scanField(input.body, "body"),
+    ...parsedReferences.flatMap((reference, index) => [
+      ...scanField(reference.title, `sourceReferences[${index}].title`),
+      ...scanField(reference.description, `sourceReferences[${index}].description`),
+      ...scanField(reference.classification, `sourceReferences[${index}].classification`),
+      ...scanEach(reference.aliases, `sourceReferences[${index}].aliases`),
+    ]),
+    ...scanEach(input.evidence.warnings, "evidence.warnings"),
+    ...scanEach(input.evidence.uncertainties, "evidence.uncertainties"),
+    ...input.evidence.duplicateDecisions.flatMap((decision, index) =>
+      scanEach(decision.evidence, `evidence.duplicateDecisions[${index}].evidence`),
     ),
   ];
   if (unsafeIssues.length > 0) {
@@ -343,91 +614,119 @@ export async function buildPromotionProposal(
     );
   }
 
-  const existingKnowledgeIds = await collectGovernedKnowledgeIds(input.repositoryRoot);
-  if (existingKnowledgeIds.has(page.knowledge_id)) {
-    throw new Error(
-      `Knowledge ID collision with an already governed page: ${page.knowledge_id}`,
-    );
-  }
-  if (existingKnowledgeIds.has(sourceReference.knowledge_id)) {
-    throw new Error(
-      `Knowledge ID collision with an already governed page: ${sourceReference.knowledge_id}`,
-    );
+  assertExactCoverage(
+    page.sources,
+    input.acceptedSnapshots.map((evidence) => evidence.sourceId),
+    "accepted snapshot",
+  );
+
+  const evidenceBySourceId = new Map(input.acceptedSnapshots.map((evidence) => [evidence.sourceId, evidence]));
+  const orderedSourceVersionIds: string[] = [];
+  for (const sourceId of page.sources) {
+    const evidence = evidenceBySourceId.get(sourceId)!;
+    await verifyAcceptedSnapshot(input.repositoryRoot, evidence, input.registry);
+    orderedSourceVersionIds.push(evidence.sourceVersionId);
   }
 
+  const existingKnowledgeIds = await collectGovernedKnowledgeIds(input.repositoryRoot);
+  if (existingKnowledgeIds.has(page.knowledge_id)) {
+    throw new Error(`Knowledge ID collision with an already governed page: ${page.knowledge_id}`);
+  }
+  for (const reference of parsedReferences) {
+    if (existingKnowledgeIds.has(reference.knowledge_id)) {
+      throw new Error(`Knowledge ID collision with an already governed page: ${reference.knowledge_id}`);
+    }
+  }
+
+  const ingestRoot = path.join(input.repositoryRoot, "ingest");
   const proposedPagesRoot = path.join(
-    input.repositoryRoot,
-    "ingest",
+    ingestRoot,
     "batches",
     idSuffix(input.ingestId),
     "promotion",
     "proposed-pages",
-    "domains",
-    input.domainId,
   );
-  const sectionDir = path.join(proposedPagesRoot, input.section);
+  const sectionDir = path.join(proposedPagesRoot, "domains", input.domainId, input.section);
   const referencesDir = path.join(proposedPagesRoot, "references");
+  const reviewDir = path.join(proposedPagesRoot, "domains", input.domainId, "review", input.section);
 
   const pageFileName = `${idSuffix(page.knowledge_id)}.md`;
-  const referenceFileName = `${idSuffix(sourceReference.knowledge_id)}.md`;
   const reviewFileName = `${idSuffix(page.knowledge_id)}.review.json`;
-
   const proposedPath = path.join(sectionDir, pageFileName);
-  const referencePath = path.join(referencesDir, referenceFileName);
-  const reviewPath = path.join(sectionDir, reviewFileName);
+  const reviewPath = path.join(reviewDir, reviewFileName);
 
-  const ingestRoot = path.join(input.repositoryRoot, "ingest");
-  assertWithinRoot(proposedPath, ingestRoot, "proposed page");
-  assertWithinRoot(referencePath, ingestRoot, "source reference");
-  assertWithinRoot(reviewPath, ingestRoot, "review document");
+  const referenceBySourceId = new Map(parsedReferences.map((reference) => [reference.knowledge_id, reference]));
+  const orderedReferencePaths = page.sources.map((sourceId) =>
+    path.join(referencesDir, `${idSuffix(referenceBySourceId.get(sourceId)!.knowledge_id)}.md`),
+  );
+
+  await assertWithinRoot(proposedPath, ingestRoot, "proposal page file");
+  await assertWithinRoot(reviewPath, ingestRoot, "proposal review file");
+  for (const referencePath of orderedReferencePaths) {
+    await assertWithinRoot(referencePath, ingestRoot, "proposal source-reference file");
+  }
 
   await assertNoCaseInsensitiveCollision(sectionDir, pageFileName);
-  await assertNoCaseInsensitiveCollision(sectionDir, reviewFileName);
-  await assertNoCaseInsensitiveCollision(referencesDir, referenceFileName);
+  await assertNoCaseInsensitiveCollision(reviewDir, reviewFileName);
 
   const reviewerGroup = await readDomainReviewers(input.repositoryRoot, input.domainId);
 
-  const reviewDocument: PromotionReviewDocument = {
+  const review: PromotionReviewDocument = {
     schema_version: "1.0",
     ingest_id: input.ingestId,
     domain_id: input.domainId,
     section: input.section,
     knowledge_id: page.knowledge_id,
-    source_reference_knowledge_id: sourceReference.knowledge_id,
-    source_version_ids: input.evidence.sourceVersionIds,
-    duplicate_decisions: input.evidence.duplicateDecisions,
+    source_reference_knowledge_ids: page.sources,
+    source_version_ids: orderedSourceVersionIds,
+    duplicate_decisions: input.evidence.duplicateDecisions.map(toPersistedDuplicateDecision),
     provider_status: input.evidence.providerStatus,
     warnings: input.evidence.warnings,
-    // `PromotionEvidence` carries no uncertainties field; this is always an
-    // honest empty placeholder rather than invented data.
-    uncertainties: [],
+    uncertainties: input.evidence.uncertainties,
     owner: page.owner,
     reviewer_group: reviewerGroup,
     proposed_at: new Date().toISOString(),
   };
 
   const pageContent = serializeMarkdownPage(orderedPageFrontmatter(page), input.body);
-  const referenceContent = serializeMarkdownPage(
-    orderedPageFrontmatter(sourceReference),
-    sourceReference.description,
-  );
-  const reviewContent = JSON.stringify(reviewDocument, null, 2);
+  const orderedReferenceContents = page.sources.map((sourceId) => {
+    const reference = referenceBySourceId.get(sourceId)!;
+    return serializeMarkdownPage(orderedPageFrontmatter(reference), reference.description);
+  });
+  const reviewContent = `${JSON.stringify(review, null, 2)}\n`;
 
-  await writeAtomicallyAndVerify(proposedPath, pageContent);
-  await writeAtomicallyAndVerify(referencePath, referenceContent);
-  await writeAtomicallyAndVerify(reviewPath, reviewContent);
+  const createdPaths: string[] = [];
+  try {
+    await writeAtomicallyAndVerify(proposedPath, pageContent, effectiveIo);
+    createdPaths.push(proposedPath);
 
-  return { proposedPath, referencePath, reviewPath };
+    const resultReferencePaths: string[] = [];
+    for (let index = 0; index < page.sources.length; index += 1) {
+      const referencePath = orderedReferencePaths[index]!;
+      const referenceContent = orderedReferenceContents[index]!;
+      const wasNewlyCreated = await resolveOrReuseReference(referencePath, referenceContent, effectiveIo);
+      if (wasNewlyCreated) {
+        createdPaths.push(referencePath);
+      }
+      resultReferencePaths.push(referencePath);
+    }
+
+    await writeAtomicallyAndVerify(reviewPath, reviewContent, effectiveIo);
+    createdPaths.push(reviewPath);
+
+    return { proposedPath, referencePaths: resultReferencePaths, reviewPath };
+  } catch (error) {
+    for (const createdPath of createdPaths.reverse()) {
+      try {
+        await effectiveIo.rm(createdPath);
+      } catch {
+        // Best-effort cleanup: surfacing the original error takes priority.
+      }
+    }
+    throw error;
+  }
 }
 
-/**
- * A pure, synchronous, non-throwing acceptance check over an
- * already-written {@link PromotionReviewDocument}. Never mutates anything
- * and never performs I/O -- it only inspects the review evidence a
- * proposal already carries and reports every reason a human reviewer
- * should reject it, rather than stopping at the first failure, so a
- * reviewer sees the complete list of outstanding blockers in one pass.
- */
 export function validatePromotionProposal(review: PromotionReviewDocument): PromotionValidationResult {
   const issues: string[] = [];
 
@@ -438,14 +737,12 @@ export function validatePromotionProposal(review: PromotionReviewDocument): Prom
     issues.push("Proposal has no supporting source-version evidence.");
   }
   for (const candidate of review.duplicate_decisions) {
-    if (candidate.humanClassification === null) {
-      issues.push(`Duplicate candidate ${candidate.sourceId} has not been reviewed by a human yet.`);
+    if (candidate.human_classification === null) {
+      issues.push(`Duplicate candidate ${candidate.source_id} has not been reviewed by a human yet.`);
     }
   }
   if (review.provider_status !== "verified" && review.warnings.length === 0) {
-    issues.push(
-      `Provider status "${review.provider_status}" is not verified but carries no surfaced warnings.`,
-    );
+    issues.push(`Provider status "${review.provider_status}" is not verified but carries no surfaced warnings.`);
   }
 
   return { valid: issues.length === 0, issues };
