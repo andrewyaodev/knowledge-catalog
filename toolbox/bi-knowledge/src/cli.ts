@@ -161,6 +161,61 @@ function emitFatalError(io: CliIo, error: unknown): void {
   io.stderr(JSON.stringify({ error: { code: errorCode(error), message: formatError(error) } }));
 }
 
+/**
+ * Ensures every accepted snapshot in a promotion proposal has an
+ * authoritative `promotion-proposed` registry event recorded for it,
+ * regardless of whether this is the first time the proposal has been
+ * durably built or a later retry (identical resubmission after a
+ * hard-kill, or a later proposal that legitimately cites a source already
+ * cited by an earlier one).
+ *
+ * A blind "already have a review, so return the durable paths" retry
+ * shortcut is not enough: the review/page/reference files are written in
+ * one step and the per-source registry events in a second step, so a
+ * process can die between the two, leaving some accepted snapshots
+ * `promotion-proposed` and others stuck one step behind. Reconciling here
+ * -- by inspecting each snapshot's *actual* latest registry status,
+ * rather than trusting that it must already be exactly where the review
+ * says it should be -- repairs that gap on retry without ever appending a
+ * duplicate event for a snapshot that already reached the terminal state.
+ *
+ * A snapshot whose actual latest status is some other legal predecessor
+ * of `promotion-proposed` (`needs-review`, `already-ingested`, `converted`,
+ * or `deferred`) gets the transition appended now. A snapshot whose actual
+ * latest status cannot legally reach `promotion-proposed` (for example it
+ * was discarded out of band after the proposal was written) is a genuine
+ * failure and must not be silently skipped.
+ */
+async function reconcilePromotionProposedEvents(
+  coordinator: IngestBatchCoordinator,
+  registry: JsonlIngestRegistry,
+  ingestId: string,
+  acceptedSnapshots: readonly { sourceId: string; sourceVersionId: string }[],
+): Promise<void> {
+  for (const snapshot of acceptedSnapshots) {
+    const fromStatus = latestStatusFor(registry, snapshot.sourceId, snapshot.sourceVersionId);
+    if (!fromStatus) {
+      throw new Error(
+        `No recorded registry status for accepted source version "${snapshot.sourceVersionId}"`,
+      );
+    }
+    if (fromStatus === "promotion-proposed") {
+      continue;
+    }
+    if (!isLegalTransition(fromStatus, "promotion-proposed")) {
+      throw new Error(
+        `Accepted source version "${snapshot.sourceVersionId}" is in status "${fromStatus}", which can no longer reach "promotion-proposed".`,
+      );
+    }
+    await coordinator.markPromotionProposed({
+      sourceId: snapshot.sourceId,
+      sourceVersionId: snapshot.sourceVersionId,
+      ingestId,
+      fromStatus,
+    });
+  }
+}
+
 async function pathExists(candidatePath: string): Promise<boolean> {
   try {
     await access(candidatePath);
@@ -897,10 +952,13 @@ export async function runCli(
 
       // A retry that resubmits the exact same proposal (same ingest/domain/
       // section/page identity and the same accepted source versions in the
-      // same order) is idempotent: return the already-durable paths instead
+      // same order) is idempotent: reuse the already-durable paths instead
       // of re-running buildPromotionProposal, which would otherwise fail on
-      // the pre-existing review/page files, and instead of re-appending a
-      // duplicate promotion-proposed registry event.
+      // the pre-existing review/page files. It must still reconcile every
+      // accepted snapshot's registry event below -- the review/page/
+      // reference files and the per-source registry events are written in
+      // two separate steps, so a hard-kill between them can leave some
+      // snapshots one step behind even though the review already exists.
       const existingReview = await readExistingPromotionReview(proposalPaths.reviewPath);
       const isIdenticalRetry =
         existingReview !== null &&
@@ -912,6 +970,7 @@ export async function runCli(
         arraysEqual(existingReview.source_version_ids, orderedSourceVersionIds);
 
       if (isIdenticalRetry) {
+        await reconcilePromotionProposedEvents(coordinator, registry, proposal.ingest_id, acceptedSnapshots);
         io.stdout(
           JSON.stringify(
             {
@@ -951,21 +1010,12 @@ export async function runCli(
       });
 
       // Record the authoritative lifecycle transition for every accepted
-      // source version now that the proposal has durably been written.
-      for (const snapshot of acceptedSnapshots) {
-        const fromStatus = latestStatusFor(registry, snapshot.sourceId, snapshot.sourceVersionId);
-        if (!fromStatus) {
-          throw new Error(
-            `No recorded registry status for accepted source version "${snapshot.sourceVersionId}"`,
-          );
-        }
-        await coordinator.markPromotionProposed({
-          sourceId: snapshot.sourceId,
-          sourceVersionId: snapshot.sourceVersionId,
-          ingestId: proposal.ingest_id,
-          fromStatus,
-        });
-      }
+      // source version now that the proposal has durably been written. Uses
+      // the same reconciliation helper as the identical-retry path above so
+      // a source version already at promotion-proposed (for example because
+      // an earlier, different proposal legitimately reused it) is skipped
+      // rather than causing an illegal duplicate-transition failure.
+      await reconcilePromotionProposedEvents(coordinator, registry, proposal.ingest_id, acceptedSnapshots);
 
       io.stdout(
         JSON.stringify(
@@ -1176,6 +1226,17 @@ export async function runCli(
         }
       }
 
+      // Populated below, per discovered valid review, with the exact
+      // proposed-page and source-reference paths that review legitimately
+      // claims. After the review loop these are reverse-checked against
+      // every real proposed-page/reference file on disk so a file left
+      // behind by a deleted or never-registered review is still caught
+      // (`orphan-proposed-page` / `orphan-reference`), and so a reference
+      // shared byte-for-byte by two valid reviews -- an intentional,
+      // supported reuse, not a defect -- is never flagged.
+      const claimedProposedPagePaths = new Set<string>();
+      const claimedReferencePaths = new Set<string>();
+
       const reviewPaths = await findFilesMatching(ingestRoot, (name) => name.endsWith(".review.json"));
       for (const reviewPath of reviewPaths) {
         let review: PromotionReviewDocument;
@@ -1227,6 +1288,11 @@ export async function runCli(
         }
 
         if (pathsAreSafe) {
+          claimedProposedPagePaths.add(proposalPaths.proposedPath);
+          for (const referencePath of proposalPaths.referencePaths) {
+            claimedReferencePaths.add(referencePath);
+          }
+
           if (!(await pathExists(proposalPaths.proposedPath))) {
             issues.push({
               code: "review-missing-proposed-page",
@@ -1269,6 +1335,39 @@ export async function runCli(
               path: reviewPath,
             });
           }
+        }
+      }
+
+      // Reverse-enumerate every real proposed-page and source-reference
+      // markdown file on disk (across every ingest batch) and flag any
+      // that no discovered, path-safe review actually claims. Filtering by
+      // the `.md` extension naturally excludes both `*.review.json` review
+      // files (which live in a sibling `review/` directory) and any stray
+      // temp file left behind by an interrupted atomic write, since
+      // `writeAtomicallyAndVerify` never gives a temp file a `.md`
+      // extension. A reference shared byte-for-byte by two valid reviews
+      // was already added to `claimedReferencePaths` twice above and is
+      // therefore never flagged here.
+      const proposedPagesMarker = `${path.sep}proposed-pages${path.sep}domains${path.sep}`;
+      const referencesMarker = `${path.sep}proposed-pages${path.sep}references${path.sep}`;
+      const allMarkdownUnderBatches = await findFilesMatching(path.join(ingestRoot, "batches"), (name) =>
+        name.toLowerCase().endsWith(".md"),
+      );
+      for (const markdownPath of allMarkdownUnderBatches) {
+        if (markdownPath.includes(proposedPagesMarker)) {
+          if (!claimedProposedPagePaths.has(markdownPath)) {
+            issues.push({
+              code: "orphan-proposed-page",
+              message: "Proposed page file has no discovered review that claims it.",
+              path: markdownPath,
+            });
+          }
+        } else if (markdownPath.includes(referencesMarker) && !claimedReferencePaths.has(markdownPath)) {
+          issues.push({
+            code: "orphan-reference",
+            message: "Source-reference file has no discovered review that claims it.",
+            path: markdownPath,
+          });
         }
       }
 

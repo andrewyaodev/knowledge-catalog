@@ -197,19 +197,26 @@ const PROMOTABLE_SECTIONS: readonly PromotableSection[] = ["concepts", "processe
 /**
  * Lifecycle statuses (see `sourceStatuses` in `./contracts.js`) under
  * which a source version's accepted snapshot is durable enough to be
- * referenced by a *new* promotion proposal. This is an explicit
- * allow-list, not merely "everything except a deny-list": any status not
- * named here is refused, including ones that already imply a promotion
- * proposal exists (`promotion-proposed`) or that the source was rejected
- * outright (`failed`, `discarded`, `deferred`) or superseded
- * (`promoted`). `converted` and `already-ingested` are included so a
- * source's very first proposal remains possible before/without an
- * explicit `needs-review` transition being recorded.
+ * referenced by a promotion proposal. This is an explicit allow-list,
+ * not merely "everything except a deny-list": any status not named here
+ * is refused, including ones that mean the source was rejected outright
+ * (`failed`, `discarded`, `deferred`) or superseded (`promoted`).
+ * `converted` and `already-ingested` are included so a source's very
+ * first proposal remains possible before/without an explicit
+ * `needs-review` transition being recorded. `promotion-proposed` is
+ * included so a source already cited by one accepted proposal can still
+ * be legitimately cited by a second, different proposal -- for example
+ * two business pages that both need the same source reference. The CLI
+ * layer (`reconcilePromotionProposedEvents` in `cli.ts`) is responsible
+ * for not emitting a duplicate `promotion-proposed` lifecycle event when
+ * a source version is already at that status; this allow-list only
+ * governs whether new review/page/reference content may be *written*.
  */
 export const PROMOTION_ELIGIBLE_STATUSES: ReadonlySet<SourceStatus> = new Set([
   "needs-review",
   "already-ingested",
   "converted",
+  "promotion-proposed",
 ]);
 
 export function idSuffix(knowledgeId: string): string {

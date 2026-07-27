@@ -633,7 +633,14 @@ describe("promotion proposal — I3 accepted snapshot evidence", () => {
     });
   });
 
-  const ineligibleStatuses = ["failed", "discarded", "deferred", "promoted", "promotion-proposed"] as const;
+  // `promotion-proposed` is intentionally *not* in this ineligible list: a
+  // source version already cited by one accepted proposal must still be
+  // eligible for a second, different proposal that legitimately reuses
+  // its accepted evidence and shared source-reference file (see the
+  // "accepts" table below and the CLI-level shared-reference-reuse test
+  // in ingest-cli.test.ts). Only genuinely terminal/rejected states are
+  // refused here.
+  const ineligibleStatuses = ["failed", "discarded", "deferred", "promoted"] as const;
   for (const ineligibleStatus of ineligibleStatuses) {
     test(`rejects when the latest registry status is ${ineligibleStatus}`, async () => {
       await withTempRoot(async (root) => {
@@ -652,7 +659,7 @@ describe("promotion proposal — I3 accepted snapshot evidence", () => {
     });
   }
 
-  const eligibleStatuses = ["needs-review", "already-ingested", "converted"] as const;
+  const eligibleStatuses = ["needs-review", "already-ingested", "converted", "promotion-proposed"] as const;
   for (const eligibleStatus of eligibleStatuses) {
     test(`accepts when the latest registry status is ${eligibleStatus}`, async () => {
       await withTempRoot(async (root) => {
@@ -670,6 +677,7 @@ describe("promotion proposal — I3 accepted snapshot evidence", () => {
       });
     });
   }
+
 
   test("does not trust a caller-supplied boolean flag in place of real verification", async () => {
     await withTempRoot(async (root) => {

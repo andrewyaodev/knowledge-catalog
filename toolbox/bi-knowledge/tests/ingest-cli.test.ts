@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -84,6 +85,14 @@ function manifestYaml(sourcePath: string): string {
     "      kind: local",
     `      path: "${sourcePath.replace(/\\/g, "\\\\")}"`,
   ].join("\n");
+}
+
+function manifestYamlMulti(sourcePaths: readonly string[]): string {
+  const lines = ['schema_version: "1.0"', `ingest_id: ${INGEST_ID}`, "created_at: 2026-07-27T10:00:00.000Z", "sources:"];
+  for (const sourcePath of sourcePaths) {
+    lines.push("  - locator:", "      kind: local", `      path: "${sourcePath.replace(/\\/g, "\\\\")}"`);
+  }
+  return lines.join("\n");
 }
 
 describe("ingest CLI", () => {
@@ -400,6 +409,357 @@ describe("ingest CLI", () => {
 
       const proposedEvents = await eventsFor(root, sourceVersionId, "promotion-proposed");
       expect(proposedEvents).toHaveLength(1);
+    });
+  });
+
+  test("ingest-propose retry reconciles a partially-completed multi-source proposal after a simulated hard-kill", async () => {
+    await withTempRoot(async (root) => {
+      const sourceAPath = path.join(root, "escalation-policy.md");
+      const sourceBPath = path.join(root, "escalation-runbook.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownA =
+        "# Escalation Policy\n\nWhen a support case exceeds the approved SLA threshold it must escalate to Tier 2.\n";
+      const markdownB =
+        "# Escalation Runbook\n\nOn-call engineers page Tier 2 once the escalation policy criteria are met.\n";
+      await writeFile(sourceAPath, markdownA, "utf8");
+      await writeFile(sourceBPath, markdownB, "utf8");
+      await writeFile(manifestPath, manifestYamlMulti([sourceAPath, sourceBPath]), "utf8");
+
+      const prepareResult = await invokeCli([
+        "ingest-prepare",
+        "--manifest",
+        manifestPath,
+        "--workspace",
+        root,
+      ]);
+      expect(prepareResult.code).toBe(0);
+      const prepared = jsonOutput(prepareResult);
+      expect(prepared.requests).toHaveLength(2);
+
+      // ingest-prepare processes manifest sources sequentially, so request
+      // order mirrors the manifest's source order (A, then B).
+      const [requestA, requestB] = prepared.requests;
+      expect(requestA).toBeTruthy();
+      expect(requestB).toBeTruthy();
+
+      const finalizeOne = async (request: any, markdownBody: string) => {
+        const convertedPath = path.join(root, `converted-${request.source_id.split(":")[1]}.md`);
+        await writeFile(convertedPath, markdownBody, "utf8");
+        const submissionPath = path.join(root, `submission-${request.source_id.split(":")[1]}.json`);
+        await writeFile(
+          submissionPath,
+          JSON.stringify({
+            source_id: request.source_id,
+            source_version_id: request.source_version_id,
+            copilot_product: "github-copilot",
+            session_id: null,
+            markdown_path: convertedPath,
+            summary: "Support escalation evidence captured during ingest.",
+            warnings: [],
+            uncertainties: [],
+            image_analysis: null,
+          }),
+          "utf8",
+        );
+        const finalizeResult = await invokeCli([
+          "ingest-finalize",
+          "--submission",
+          submissionPath,
+          "--workspace",
+          root,
+        ]);
+        expect(finalizeResult.code).toBe(0);
+      };
+
+      await finalizeOne(requestA, markdownA);
+      await finalizeOne(requestB, markdownB);
+
+      const domainId = "support-ops";
+      await mkdir(path.join(root, "domains", domainId), { recursive: true });
+      await writeFile(
+        path.join(root, "domains", domainId, "domain.yaml"),
+        ["reviewers:", "  - reviewer.a@example.com", "  - reviewer.b@example.com"].join("\n"),
+        "utf8",
+      );
+
+      const proposalPath = path.join(root, "proposal.json");
+      await writeFile(
+        proposalPath,
+        JSON.stringify({
+          ingest_id: INGEST_ID,
+          domain_id: domainId,
+          section: "concepts",
+          page: {
+            type: "business-concept",
+            title: "Escalated case",
+            description: "Defines when a support case enters escalation for Tier 2 handling.",
+            knowledge_id: "support.concept.escalated-case",
+            owner: "owner@example.com",
+            last_reviewed: "2026-07-27",
+            tags: ["support", "escalation"],
+            related: [],
+            sources: [requestA.source_id, requestB.source_id],
+            aliases: [],
+          },
+          body: "# Escalated case\n\nA case is escalated once it exceeds the approved SLA threshold.",
+          evidence: {
+            provider_status: "verified",
+            warnings: [],
+            uncertainties: [],
+            duplicate_decisions: [],
+          },
+          source_references: [
+            {
+              type: "source-reference",
+              title: "Source reference for escalation policy",
+              description: "Accepted evidence captured for this source during ingest.",
+              knowledge_id: requestA.source_id,
+              owner: "owner@example.com",
+              last_reviewed: "2026-07-27",
+              tags: ["support", "source"],
+              related: [],
+              sources: [],
+              aliases: [],
+              source_url: "https://dev.azure.com/example/example/_git/example?path=/escalation-policy.md",
+              captured_on: "2026-07-27",
+              classification: "Internal",
+            },
+            {
+              type: "source-reference",
+              title: "Source reference for escalation runbook",
+              description: "Accepted evidence captured for this source during ingest.",
+              knowledge_id: requestB.source_id,
+              owner: "owner@example.com",
+              last_reviewed: "2026-07-27",
+              tags: ["support", "source"],
+              related: [],
+              sources: [],
+              aliases: [],
+              source_url: "https://dev.azure.com/example/example/_git/example?path=/escalation-runbook.md",
+              captured_on: "2026-07-27",
+              classification: "Internal",
+            },
+          ],
+          accepted_snapshots: [
+            { source_id: requestA.source_id, source_version_id: requestA.source_version_id },
+            { source_id: requestB.source_id, source_version_id: requestB.source_version_id },
+          ],
+        }),
+        "utf8",
+      );
+
+      const firstPropose = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPath,
+        "--workspace",
+        root,
+      ]);
+      expect(firstPropose.code).toBe(0);
+      const firstProposed = jsonOutput(firstPropose);
+
+      // Sanity: a clean first run marks both source versions promotion-proposed.
+      expect(await eventsFor(root, requestA.source_version_id, "promotion-proposed")).toHaveLength(1);
+      expect(await eventsFor(root, requestB.source_version_id, "promotion-proposed")).toHaveLength(1);
+
+      // Snapshot every durable proposal artifact's exact bytes before the
+      // simulated hard-kill repair, to later assert the retry left them untouched.
+      const reviewBefore = await readFile(firstProposed.review_path, "utf8");
+      const proposedPageBefore = await readFile(firstProposed.proposed_path, "utf8");
+      const referencesBefore = await Promise.all(
+        (firstProposed.reference_paths as string[]).map((referencePath) => readFile(referencePath, "utf8")),
+      );
+
+      // Simulate a hard-kill: the review/page/reference files were durably
+      // written, and source A's promotion-proposed event was appended, but the
+      // process died before source B's event reached the registry.
+      const registryPath = path.join(root, "registry.jsonl");
+      const rawRegistry = await readFile(registryPath, "utf8");
+      const lines = rawRegistry.split("\n");
+      let removed = false;
+      const rewound = lines.filter((line) => {
+        if (removed || !line.trim()) {
+          return true;
+        }
+        const parsed = JSON.parse(line);
+        if (
+          parsed.source_version_id === requestB.source_version_id &&
+          parsed.to_status === "promotion-proposed"
+        ) {
+          removed = true;
+          return false;
+        }
+        return true;
+      });
+      expect(removed).toBe(true);
+      await writeFile(registryPath, rewound.join("\n"), "utf8");
+
+      expect(await eventsFor(root, requestA.source_version_id, "promotion-proposed")).toHaveLength(1);
+      expect(await eventsFor(root, requestB.source_version_id, "promotion-proposed")).toHaveLength(0);
+
+      const retryPropose = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPath,
+        "--workspace",
+        root,
+      ]);
+      expect(retryPropose.code).toBe(0);
+      expect(jsonOutput(retryPropose)).toEqual(firstProposed);
+
+      // Repaired: source A must not be duplicated, source B must now be present,
+      // and every durable file must remain byte-for-byte unchanged.
+      expect(await eventsFor(root, requestA.source_version_id, "promotion-proposed")).toHaveLength(1);
+      expect(await eventsFor(root, requestB.source_version_id, "promotion-proposed")).toHaveLength(1);
+
+      expect(await readFile(firstProposed.review_path, "utf8")).toBe(reviewBefore);
+      expect(await readFile(firstProposed.proposed_path, "utf8")).toBe(proposedPageBefore);
+      const referencesAfter = await Promise.all(
+        (firstProposed.reference_paths as string[]).map((referencePath) => readFile(referencePath, "utf8")),
+      );
+      expect(referencesAfter).toEqual(referencesBefore);
+    });
+  });
+
+  test("ingest-propose fails structured when an accepted snapshot's actual latest state is ineligible for promotion-proposed", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "escalation-policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody =
+        "# Escalation Policy\n\nWhen a support case exceeds the approved SLA threshold it must escalate to Tier 2.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepareResult = await invokeCli([
+        "ingest-prepare",
+        "--manifest",
+        manifestPath,
+        "--workspace",
+        root,
+      ]);
+      const prepared = jsonOutput(prepareResult);
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Support case escalation policy describing SLA thresholds and Tier 2 handoff.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      await invokeCli(["ingest-finalize", "--submission", submissionPath, "--workspace", root]);
+
+      const domainId = "support-ops";
+      await mkdir(path.join(root, "domains", domainId), { recursive: true });
+      await writeFile(
+        path.join(root, "domains", domainId, "domain.yaml"),
+        ["reviewers:", "  - reviewer.a@example.com", "  - reviewer.b@example.com"].join("\n"),
+        "utf8",
+      );
+
+      const proposalPath = path.join(root, "proposal.json");
+      await writeFile(
+        proposalPath,
+        JSON.stringify({
+          ingest_id: INGEST_ID,
+          domain_id: domainId,
+          section: "concepts",
+          page: {
+            type: "business-concept",
+            title: "Escalated case",
+            description: "Defines when a support case enters escalation for Tier 2 handling.",
+            knowledge_id: "support.concept.escalated-case",
+            owner: "owner@example.com",
+            last_reviewed: "2026-07-27",
+            tags: ["support", "escalation"],
+            related: [],
+            sources: [sourceId],
+            aliases: [],
+          },
+          body: "# Escalated case\n\nA case is escalated once it exceeds the approved SLA threshold.",
+          evidence: {
+            provider_status: "verified",
+            warnings: [],
+            uncertainties: [],
+            duplicate_decisions: [],
+          },
+          source_references: [
+            {
+              type: "source-reference",
+              title: "Source reference for escalation policy",
+              description: "Accepted evidence captured for this source during ingest.",
+              knowledge_id: sourceId,
+              owner: "owner@example.com",
+              last_reviewed: "2026-07-27",
+              tags: ["support", "source"],
+              related: [],
+              sources: [],
+              aliases: [],
+              source_url: "https://dev.azure.com/example/example/_git/example?path=/escalation-policy.md",
+              captured_on: "2026-07-27",
+              classification: "Internal",
+            },
+          ],
+          accepted_snapshots: [{ source_id: sourceId, source_version_id: sourceVersionId }],
+        }),
+        "utf8",
+      );
+
+      const firstPropose = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPath,
+        "--workspace",
+        root,
+      ]);
+      expect(firstPropose.code).toBe(0);
+
+      // Force the source version to an ineligible terminal state directly in the
+      // registry, simulating an out-of-band discard after the proposal was made.
+      const registryPath = path.join(root, "registry.jsonl");
+      const rawRegistry = await readFile(registryPath, "utf8");
+      const lastEvent = JSON.parse(
+        rawRegistry
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => line.length > 0)
+          .pop()!,
+      );
+      const discardedEvent = {
+        ...lastEvent,
+        event_id: `event:${randomUUID()}`,
+        recorded_at: "2026-07-27T11:00:00.000Z",
+        from_status: "promotion-proposed",
+        to_status: "discarded",
+        detail: {},
+      };
+      await writeFile(registryPath, `${rawRegistry}${JSON.stringify(discardedEvent)}\n`, "utf8");
+
+      const retryPropose = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPath,
+        "--workspace",
+        root,
+      ]);
+      expect(retryPropose.code).toBe(1);
+      expect(retryPropose.stdout).toEqual([]);
+      expect(retryPropose.stderr).toHaveLength(1);
+      const errorPayload = JSON.parse(retryPropose.stderr[0]!);
+      expect(errorPayload.error).toBeTruthy();
+      expect(typeof errorPayload.error.code).toBe("string");
+      expect(typeof errorPayload.error.message).toBe("string");
     });
   });
 
@@ -1019,6 +1379,397 @@ describe("ingest CLI", () => {
           (issue: any) => issue.code === "review-missing-source-reference",
         ),
       ).toBe(true);
+    });
+  });
+
+  test("ingest-validate flags a proposed page file that no discovered review claims", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "escalation-policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody =
+        "# Escalation Policy\n\nWhen a support case exceeds the approved SLA threshold it must escalate to Tier 2.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Support case escalation policy describing SLA thresholds and Tier 2 handoff.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      expect(
+        (
+          await invokeCli(["ingest-finalize", "--submission", submissionPath, "--workspace", root])
+        ).code,
+      ).toBe(0);
+
+      const domainId = "support-ops";
+      await mkdir(path.join(root, "domains", domainId), { recursive: true });
+      await writeFile(
+        path.join(root, "domains", domainId, "domain.yaml"),
+        ["reviewers:", "  - reviewer.a@example.com", "  - reviewer.b@example.com"].join("\n"),
+        "utf8",
+      );
+
+      const proposalPath = path.join(root, "proposal.json");
+      await writeFile(
+        proposalPath,
+        JSON.stringify({
+          ingest_id: INGEST_ID,
+          domain_id: domainId,
+          section: "concepts",
+          page: {
+            type: "business-concept",
+            title: "Escalated case",
+            description: "Defines when a support case enters escalation for Tier 2 handling.",
+            knowledge_id: "support.concept.escalated-case",
+            owner: "owner@example.com",
+            last_reviewed: "2026-07-27",
+            tags: ["support", "escalation"],
+            related: [],
+            sources: [sourceId],
+            aliases: [],
+          },
+          body: "# Escalated case\n\nA case is escalated once it exceeds the approved SLA threshold.",
+          evidence: {
+            provider_status: "verified",
+            warnings: [],
+            uncertainties: [],
+            duplicate_decisions: [],
+          },
+          source_references: [
+            {
+              type: "source-reference",
+              title: "Source reference for escalation policy",
+              description: "Accepted evidence captured for this source during ingest.",
+              knowledge_id: sourceId,
+              owner: "owner@example.com",
+              last_reviewed: "2026-07-27",
+              tags: ["support", "source"],
+              related: [],
+              sources: [],
+              aliases: [],
+              source_url: "https://dev.azure.com/example/example/_git/example?path=/escalation-policy.md",
+              captured_on: "2026-07-27",
+              classification: "Internal",
+            },
+          ],
+          accepted_snapshots: [{ source_id: sourceId, source_version_id: sourceVersionId }],
+        }),
+        "utf8",
+      );
+
+      const proposeResult = await invokeCli(["ingest-propose", "--proposal", proposalPath, "--workspace", root]);
+      expect(proposeResult.code).toBe(0);
+      const proposed = jsonOutput(proposeResult);
+
+      // Hand-place an extra Markdown page beside the real proposed page --
+      // no review claims it, so it must be flagged as an orphan. A stray
+      // temp-style file is placed alongside it to confirm the reverse walk
+      // excludes anything that isn't a real ".md" page.
+      const sectionDir = path.dirname(proposed.proposed_path as string);
+      const orphanPagePath = path.join(sectionDir, "unclaimed-page.md");
+      await writeFile(orphanPagePath, "# Unclaimed\n\nNo review references this page.", "utf8");
+      await writeFile(path.join(sectionDir, ".unclaimed-page-leftover.tmp"), "stray temp content", "utf8");
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+
+      const orphanPageIssues = validated.issues.filter(
+        (issue: any) => issue.code === "orphan-proposed-page",
+      );
+      expect(orphanPageIssues).toHaveLength(1);
+      expect(orphanPageIssues[0].path).toBe(orphanPagePath);
+      expect(
+        validated.issues.some(
+          (issue: any) => issue.code === "orphan-proposed-page" && issue.path === proposed.proposed_path,
+        ),
+      ).toBe(false);
+    });
+  });
+
+  test("ingest-validate flags a source-reference file that no discovered review claims", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "escalation-policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody =
+        "# Escalation Policy\n\nWhen a support case exceeds the approved SLA threshold it must escalate to Tier 2.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Support case escalation policy describing SLA thresholds and Tier 2 handoff.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      expect(
+        (
+          await invokeCli(["ingest-finalize", "--submission", submissionPath, "--workspace", root])
+        ).code,
+      ).toBe(0);
+
+      const domainId = "support-ops";
+      await mkdir(path.join(root, "domains", domainId), { recursive: true });
+      await writeFile(
+        path.join(root, "domains", domainId, "domain.yaml"),
+        ["reviewers:", "  - reviewer.a@example.com", "  - reviewer.b@example.com"].join("\n"),
+        "utf8",
+      );
+
+      const proposalPath = path.join(root, "proposal.json");
+      await writeFile(
+        proposalPath,
+        JSON.stringify({
+          ingest_id: INGEST_ID,
+          domain_id: domainId,
+          section: "concepts",
+          page: {
+            type: "business-concept",
+            title: "Escalated case",
+            description: "Defines when a support case enters escalation for Tier 2 handling.",
+            knowledge_id: "support.concept.escalated-case",
+            owner: "owner@example.com",
+            last_reviewed: "2026-07-27",
+            tags: ["support", "escalation"],
+            related: [],
+            sources: [sourceId],
+            aliases: [],
+          },
+          body: "# Escalated case\n\nA case is escalated once it exceeds the approved SLA threshold.",
+          evidence: {
+            provider_status: "verified",
+            warnings: [],
+            uncertainties: [],
+            duplicate_decisions: [],
+          },
+          source_references: [
+            {
+              type: "source-reference",
+              title: "Source reference for escalation policy",
+              description: "Accepted evidence captured for this source during ingest.",
+              knowledge_id: sourceId,
+              owner: "owner@example.com",
+              last_reviewed: "2026-07-27",
+              tags: ["support", "source"],
+              related: [],
+              sources: [],
+              aliases: [],
+              source_url: "https://dev.azure.com/example/example/_git/example?path=/escalation-policy.md",
+              captured_on: "2026-07-27",
+              classification: "Internal",
+            },
+          ],
+          accepted_snapshots: [{ source_id: sourceId, source_version_id: sourceVersionId }],
+        }),
+        "utf8",
+      );
+
+      const proposeResult = await invokeCli(["ingest-propose", "--proposal", proposalPath, "--workspace", root]);
+      expect(proposeResult.code).toBe(0);
+      const proposed = jsonOutput(proposeResult);
+
+      // Hand-place an extra reference file beside the real one -- no review
+      // claims it, so it must be flagged as orphan.
+      const referencesDir = path.dirname((proposed.reference_paths as string[])[0]!);
+      const orphanReferencePath = path.join(referencesDir, "unclaimed-reference.md");
+      await writeFile(orphanReferencePath, "# Unclaimed reference\n\nNo review cites this source.", "utf8");
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      expect(validateResult.code).toBe(1);
+      const validated = jsonOutput(validateResult);
+
+      const orphanReferenceIssues = validated.issues.filter(
+        (issue: any) => issue.code === "orphan-reference",
+      );
+      expect(orphanReferenceIssues).toHaveLength(1);
+      expect(orphanReferenceIssues[0].path).toBe(orphanReferencePath);
+      expect(
+        validated.issues.some(
+          (issue: any) =>
+            issue.code === "orphan-reference" &&
+            (proposed.reference_paths as string[]).includes(issue.path),
+        ),
+      ).toBe(false);
+    });
+  });
+
+  test("ingest-validate does not flag a source reference shared by two valid reviews as orphan", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "escalation-policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody =
+        "# Escalation Policy\n\nWhen a support case exceeds the approved SLA threshold it must escalate to Tier 2.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+
+      const convertedPath = path.join(root, "converted.md");
+      await writeFile(convertedPath, markdownBody, "utf8");
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Support case escalation policy describing SLA thresholds and Tier 2 handoff.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      expect(
+        (
+          await invokeCli(["ingest-finalize", "--submission", submissionPath, "--workspace", root])
+        ).code,
+      ).toBe(0);
+
+      const domainId = "support-ops";
+      await mkdir(path.join(root, "domains", domainId), { recursive: true });
+      await writeFile(
+        path.join(root, "domains", domainId, "domain.yaml"),
+        ["reviewers:", "  - reviewer.a@example.com", "  - reviewer.b@example.com"].join("\n"),
+        "utf8",
+      );
+
+      // Both business pages cite the exact same accepted source, and must
+      // supply byte-identical `source_references` entries for it -- a
+      // shared reference file is only reused when its content matches.
+      const sharedSourceReference = {
+        type: "source-reference",
+        title: "Source reference for escalation policy",
+        description: "Accepted evidence captured for this source during ingest.",
+        knowledge_id: sourceId,
+        owner: "owner@example.com",
+        last_reviewed: "2026-07-27",
+        tags: ["support", "source"],
+        related: [],
+        sources: [],
+        aliases: [],
+        source_url: "https://dev.azure.com/example/example/_git/example?path=/escalation-policy.md",
+        captured_on: "2026-07-27",
+        classification: "Internal",
+      };
+
+      function buildProposal(knowledgeId: string, title: string) {
+        return {
+          ingest_id: INGEST_ID,
+          domain_id: domainId,
+          section: "concepts",
+          page: {
+            type: "business-concept",
+            title,
+            description: "Defines when a support case enters escalation for Tier 2 handling.",
+            knowledge_id: knowledgeId,
+            owner: "owner@example.com",
+            last_reviewed: "2026-07-27",
+            tags: ["support", "escalation"],
+            related: [],
+            sources: [sourceId],
+            aliases: [],
+          },
+          body: `# ${title}\n\nA case is escalated once it exceeds the approved SLA threshold.`,
+          evidence: {
+            provider_status: "verified",
+            warnings: [],
+            uncertainties: [],
+            duplicate_decisions: [],
+          },
+          source_references: [sharedSourceReference],
+          accepted_snapshots: [{ source_id: sourceId, source_version_id: sourceVersionId }],
+        };
+      }
+
+      const proposalPathA = path.join(root, "proposal-a.json");
+      await writeFile(
+        proposalPathA,
+        JSON.stringify(buildProposal("support.concept.escalated-case-a", "Escalated case A")),
+        "utf8",
+      );
+      const proposeResultA = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPathA,
+        "--workspace",
+        root,
+      ]);
+      expect(proposeResultA.code).toBe(0);
+      const proposedA = jsonOutput(proposeResultA);
+
+      const proposalPathB = path.join(root, "proposal-b.json");
+      await writeFile(
+        proposalPathB,
+        JSON.stringify(buildProposal("support.concept.escalated-case-b", "Escalated case B")),
+        "utf8",
+      );
+      const proposeResultB = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPathB,
+        "--workspace",
+        root,
+      ]);
+      expect(proposeResultB.code).toBe(0);
+      const proposedB = jsonOutput(proposeResultB);
+
+      // Both proposals must have resolved to the exact same shared
+      // reference file on disk.
+      expect((proposedA.reference_paths as string[])[0]).toBe((proposedB.reference_paths as string[])[0]);
+
+      const validateResult = await invokeCli(["ingest-validate", "--source", root]);
+      const validated = jsonOutput(validateResult);
+      expect(
+        validated.issues.some((issue: any) => issue.code === "orphan-reference"),
+      ).toBe(false);
+      expect(
+        validated.issues.some((issue: any) => issue.code === "orphan-proposed-page"),
+      ).toBe(false);
+      expect(validated.valid).toBe(true);
+      expect(validated.incomplete).toBe(false);
+      expect(validateResult.code).toBe(0);
     });
   });
 
