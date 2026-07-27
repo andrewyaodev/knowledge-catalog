@@ -455,6 +455,71 @@ describe("HttpIngestProvider", () => {
     });
   });
 
+  test("aborts and rejects once the timeout elapses while the response body stalls, leaving no partial staged file", async () => {
+    await withScratchDir(async (root) => {
+      const fastTimeoutPolicy: ProviderPolicy = { ...policy, requestTimeoutMs: 20 };
+      const stalledBody = new ReadableStream<Uint8Array>({
+        start() {
+          // Intentionally never enqueue or close: simulates a response whose
+          // headers resolve immediately but whose body never delivers data.
+        },
+      });
+      const fetchImpl = async (): Promise<Response> =>
+        new Response(stalledBody, {
+          status: 200,
+          headers: { "content-length": "1024" },
+        });
+      const stageRoot = path.join(root, "stage");
+
+      await expect(
+        new HttpIngestProvider(fastTimeoutPolicy, fetchImpl).stage(
+          { kind: "https", url: "https://knowledge.example.com/stalled.pdf" },
+          stageRoot,
+        ),
+      ).rejects.toThrow();
+
+      const entries = await readdir(stageRoot).catch(() => []);
+      expect(entries.length).toBe(0);
+    });
+  });
+
+  test("cancels the intermediate redirect response body before following the next hop", async () => {
+    await withScratchDir(async (root) => {
+      let redirectBodyCancelled = false;
+      const redirectBody = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("this body must never be read"));
+        },
+        cancel() {
+          redirectBodyCancelled = true;
+        },
+      });
+      let calls = 0;
+      const fetchImpl = async (): Promise<Response> => {
+        calls += 1;
+        if (calls === 1) {
+          return new Response(redirectBody, {
+            status: 302,
+            headers: { location: "https://knowledge.example.com/final.pdf" },
+          });
+        }
+        const pdfBytes = Buffer.from("%PDF-1.4\n");
+        return new Response(pdfBytes, {
+          status: 200,
+          headers: { "content-length": String(pdfBytes.length) },
+        });
+      };
+      const stageRoot = path.join(root, "stage");
+
+      await new HttpIngestProvider(policy, fetchImpl).stage(
+        { kind: "https", url: "https://knowledge.example.com/old.pdf" },
+        stageRoot,
+      );
+
+      expect(redirectBodyCancelled).toBe(true);
+    });
+  });
+
   test("rejects a locator that is not an HTTPS source", async () => {
     await withScratchDir(async (root) => {
       const stageRoot = path.join(root, "stage");

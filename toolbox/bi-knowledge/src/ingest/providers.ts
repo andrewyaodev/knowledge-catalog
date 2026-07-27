@@ -57,16 +57,57 @@ interface StreamResult {
 }
 
 /**
+ * Awaits `iterator.next()` but rejects immediately once `signal` aborts, even
+ * if the iterator itself never settles. Merely checking `signal.aborted`
+ * between already-yielded chunks would not help a source that stalls before
+ * yielding its *next* chunk at all -- the abort listener is what forces the
+ * race to resolve on a genuinely stuck body.
+ */
+function nextOrAbort<T>(
+  iterator: AsyncIterator<T>,
+  signal: AbortSignal | undefined,
+): Promise<IteratorResult<T>> {
+  const pending = iterator.next();
+  if (!signal) {
+    return pending;
+  }
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? new Error("Aborted"));
+  }
+
+  return new Promise<IteratorResult<T>>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new Error("Aborted"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    pending.then(
+      (result) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(result);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+/**
  * Streams `source` to `destinationPath`, hashing bytes as they arrive and
  * failing closed the instant the running total exceeds `maxBytes`. On any
  * failure the partially-written destination file is removed so incomplete
  * transfers never linger on disk; callers decide separately whether a
  * *complete* transfer that later fails format validation should be retained.
+ *
+ * When `signal` is provided, iteration is raced against it so a source that
+ * stalls (never yields its next chunk) is still force-rejected the instant
+ * the signal aborts, rather than hanging until the underlying body decides to
+ * honor the abort itself.
  */
 async function stageBytesToFile(
   source: AsyncIterable<Uint8Array>,
   destinationPath: string,
   maxBytes: number,
+  signal?: AbortSignal,
 ): Promise<StreamResult> {
   await mkdir(path.dirname(destinationPath), { recursive: true });
   const hash = createHash("sha256");
@@ -74,7 +115,13 @@ async function stageBytesToFile(
   let bytesWritten = 0;
 
   try {
-    for await (const chunk of source) {
+    const iterator = source[Symbol.asyncIterator]();
+    for (;;) {
+      const { value, done } = await nextOrAbort(iterator, signal);
+      if (done) {
+        break;
+      }
+      const chunk = value;
       bytesWritten += chunk.length;
       if (bytesWritten > maxBytes) {
         throw new Error(`Source exceeds the maximum allowed size of ${maxBytes} bytes`);
@@ -197,9 +244,14 @@ export class HttpIngestProvider implements SourceProvider<HttpsSourceLocator> {
       );
     }, this.policy.requestTimeoutMs);
 
-    let response: Response | undefined;
-    let redirectCount = 0;
+    // The timer stays active for the entire operation -- including redirect
+    // resolution, Content-Length validation, body streaming, and signature
+    // verification -- and is only cleared once everything has settled, so a
+    // stalled response body is bound by the same deadline as a stalled
+    // connection.
     try {
+      let response: Response | undefined;
+      let redirectCount = 0;
       for (;;) {
         const attempt = await this.fetchImpl(currentUrl, {
           redirect: "manual",
@@ -207,6 +259,10 @@ export class HttpIngestProvider implements SourceProvider<HttpsSourceLocator> {
         });
 
         if (REDIRECT_STATUSES.has(attempt.status)) {
+          // Drain the redirect response body before following the next hop
+          // (or throwing below) so redirect chains never leak an unread body.
+          await attempt.body?.cancel().catch(() => undefined);
+
           redirectCount += 1;
           if (redirectCount > this.policy.maxRedirects) {
             throw new Error(
@@ -226,62 +282,63 @@ export class HttpIngestProvider implements SourceProvider<HttpsSourceLocator> {
         response = attempt;
         break;
       }
+
+      if (!response.ok) {
+        throw new Error(`Request to ${currentUrl.toString()} failed with status ${response.status}`);
+      }
+
+      const contentLengthHeader = response.headers.get("content-length");
+      if (contentLengthHeader !== null) {
+        const declaredLength = Number(contentLengthHeader);
+        if (Number.isFinite(declaredLength) && declaredLength > this.policy.maxSourceBytes) {
+          throw new Error(
+            `Content-Length ${declaredLength} exceeds the maximum allowed size of ${this.policy.maxSourceBytes} bytes`,
+          );
+        }
+      }
+
+      const body = response.body;
+      if (!body) {
+        throw new Error(`Response from ${currentUrl.toString()} has no body`);
+      }
+
+      const extension = path.extname(currentUrl.pathname).toLowerCase();
+      if (!extension) {
+        throw new Error(`Unable to determine a file extension for ${currentUrl.toString()}`);
+      }
+
+      const stagedPath = path.join(stageRoot, `${randomUUID()}${extension}`);
+      const { bytesWritten, sha256 } = await stageBytesToFile(
+        body as AsyncIterable<Uint8Array>,
+        stagedPath,
+        this.policy.maxSourceBytes,
+        controller.signal,
+      );
+
+      const mimeType = await verifyOrRetain(stagedPath, extension);
+
+      const decodedName = decodeURIComponent(path.basename(currentUrl.pathname));
+
+      return {
+        locator,
+        originalLocator: originalUrl,
+        canonicalLocator: currentUrl.toString(),
+        stagedPath,
+        title: decodedName.length > 0 ? decodedName : currentUrl.hostname,
+        extension,
+        mimeType,
+        byteSize: bytesWritten,
+        rawSha256: sha256,
+        providerItemId: null,
+        repository: null,
+        refOrCommit: null,
+        gitObjectId: null,
+        etag: response.headers.get("etag"),
+        lastModified: response.headers.get("last-modified"),
+        sourceDate: null,
+      };
     } finally {
       clearTimeout(timer);
     }
-
-    if (!response.ok) {
-      throw new Error(`Request to ${currentUrl.toString()} failed with status ${response.status}`);
-    }
-
-    const contentLengthHeader = response.headers.get("content-length");
-    if (contentLengthHeader !== null) {
-      const declaredLength = Number(contentLengthHeader);
-      if (Number.isFinite(declaredLength) && declaredLength > this.policy.maxSourceBytes) {
-        throw new Error(
-          `Content-Length ${declaredLength} exceeds the maximum allowed size of ${this.policy.maxSourceBytes} bytes`,
-        );
-      }
-    }
-
-    const body = response.body;
-    if (!body) {
-      throw new Error(`Response from ${currentUrl.toString()} has no body`);
-    }
-
-    const extension = path.extname(currentUrl.pathname).toLowerCase();
-    if (!extension) {
-      throw new Error(`Unable to determine a file extension for ${currentUrl.toString()}`);
-    }
-
-    const stagedPath = path.join(stageRoot, `${randomUUID()}${extension}`);
-    const { bytesWritten, sha256 } = await stageBytesToFile(
-      body as AsyncIterable<Uint8Array>,
-      stagedPath,
-      this.policy.maxSourceBytes,
-    );
-
-    const mimeType = await verifyOrRetain(stagedPath, extension);
-
-    const decodedName = decodeURIComponent(path.basename(currentUrl.pathname));
-
-    return {
-      locator,
-      originalLocator: originalUrl,
-      canonicalLocator: currentUrl.toString(),
-      stagedPath,
-      title: decodedName.length > 0 ? decodedName : currentUrl.hostname,
-      extension,
-      mimeType,
-      byteSize: bytesWritten,
-      rawSha256: sha256,
-      providerItemId: null,
-      repository: null,
-      refOrCommit: null,
-      gitObjectId: null,
-      etag: response.headers.get("etag"),
-      lastModified: response.headers.get("last-modified"),
-      sourceDate: null,
-    };
   }
 }
