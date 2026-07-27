@@ -15,7 +15,8 @@ a more robust Intelligence Layer, Fabric models, and dashboards.
 
 It is built from three ingredients:
 
-- **[OKF](../../okf/SPEC.md)** — the Open Knowledge Format — as the **artifact
+- **[OKF](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)** —
+  the Open Knowledge Format — as the **artifact
   shape** (markdown + YAML frontmatter, one concept per file).
 - **[Karpathy's compounding-wiki loop](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)**
   as the **maintenance philosophy** (three layers; the LLM does the bookkeeping,
