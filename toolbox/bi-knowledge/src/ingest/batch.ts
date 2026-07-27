@@ -310,7 +310,7 @@ export class IngestBatchCoordinator {
           sourceId,
           sourceVersionId,
           stagedPath: staged.stagedPath,
-          envelopePath: this.envelopePathFor(sourceId),
+          envelopePath: this.envelopePathFor(sourceId, sourceVersionId),
           requestedFormat: staged.mimeType,
         });
       } catch (error) {
@@ -423,6 +423,42 @@ export class IngestBatchCoordinator {
     await rm(ownedStagedPath, { force: true });
 
     return event;
+  }
+
+  /**
+   * Read-only preflight for the lifecycle legality {@link
+   * markConversionDurable} itself only re-verifies as its very last step,
+   * via {@link appendTransition}. Confirms -- without recording anything --
+   * that the exact source version's own actual latest recorded registry
+   * status is `converting` and that `converting -> converted` is a legal
+   * transition per {@link allowedTransitions}.
+   *
+   * A caller such as `finalizeConversionSubmission` writes a snapshot, an
+   * envelope, and a durable report row well before it ever calls
+   * `markConversionDurable`. If lifecycle legality were only checked at
+   * that final step, a wrong-lifecycle call -- for example a replayed or
+   * duplicate submission for a source version that has already moved past
+   * `converting` -- would still leave that snapshot, envelope, and report
+   * row behind on disk even though the registry event itself is correctly
+   * refused. Calling this first, before any of those writes happen,
+   * ensures a rejected call leaves zero durable evidence rather than
+   * merely refusing to record the final `converted` event.
+   */
+  public verifyConvertingToConvertedIsLegal(input: {
+    sourceId: string;
+    sourceVersionId: string;
+  }): void {
+    const latestEvent = this.latestEventForVersion(input.sourceId, input.sourceVersionId);
+    const actualStatus: SourceStatus | null = latestEvent ? latestEvent.to_status : null;
+    if (actualStatus !== "converting") {
+      const actualDescription = actualStatus === null ? "no recorded status" : `"${actualStatus}"`;
+      throw new Error(
+        `Source version "${input.sourceVersionId}" cannot be converted: its actual latest ` +
+          `recorded status is ${actualDescription}, not "converting". This may indicate a ` +
+          `replayed or duplicate conversion submission.`,
+      );
+    }
+    this.assertLegalTransition(actualStatus, "converted");
   }
 
   /**
@@ -706,8 +742,24 @@ export class IngestBatchCoordinator {
     return path.join(this.root, "staging", idSuffix(ingestId));
   }
 
-  private envelopePathFor(sourceId: string): string {
-    return path.join(this.root, "ingest", "snapshots", idSuffix(sourceId), "envelope.json");
+  /**
+   * Keys every snapshot/envelope pair by *both* the source id and the
+   * exact source version id, never by source id alone: a source id can be
+   * shared across separate source versions of the same underlying
+   * document (see {@link latestEventForVersion}'s docstring), and a
+   * source-id-only path would let a newer version's durable snapshot and
+   * envelope silently overwrite an older version's already-durable
+   * evidence the moment both existed on disk at once.
+   */
+  private envelopePathFor(sourceId: string, sourceVersionId: string): string {
+    return path.join(
+      this.root,
+      "ingest",
+      "snapshots",
+      idSuffix(sourceId),
+      idSuffix(sourceVersionId),
+      "envelope.json",
+    );
   }
 
   /** Resolves `candidatePath` and confirms it falls strictly within `root`/`staging` before any caller is allowed to delete it. */

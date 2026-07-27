@@ -1122,4 +1122,138 @@ describe("ingest batch coordinator", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  test("envelopePathFor keys snapshots by both source id and source version id, never by source id alone", async () => {
+    // I1/M4 regression: a source id can be shared across multiple source
+    // versions of the same underlying document. If the envelope path were
+    // keyed by source id alone, a newer version's durable snapshot/envelope
+    // would silently collide with -- and could overwrite -- an older
+    // version's already-durable evidence. `envelopePathFor` must accept and
+    // incorporate the exact source version id too, producing distinct paths
+    // for distinct versions of the same source.
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-envelope-path-"));
+    try {
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const sourceId = "source:11111111-1111-4111-8111-111111111111";
+      const versionA = "source-version:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+      const versionB = "source-version:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+      const withEnvelopePathFor = coordinator as unknown as {
+        envelopePathFor(sourceId: string, sourceVersionId: string): string;
+      };
+      const pathForVersionA = withEnvelopePathFor.envelopePathFor(sourceId, versionA);
+      const pathForVersionB = withEnvelopePathFor.envelopePathFor(sourceId, versionB);
+
+      expect(pathForVersionA).not.toBe(pathForVersionB);
+      const idSuffix = (prefixedId: string): string => prefixedId.slice(prefixedId.indexOf(":") + 1);
+      expect(pathForVersionA).toBe(
+        path.join(root, "ingest", "snapshots", idSuffix(sourceId), idSuffix(versionA), "envelope.json"),
+      );
+      expect(pathForVersionB).toBe(
+        path.join(root, "ingest", "snapshots", idSuffix(sourceId), idSuffix(versionB), "envelope.json"),
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("verifyConvertingToConvertedIsLegal", () => {
+  // I1 regression: `markConversionDurable` previously only re-verified
+  // lifecycle legality as its very last internal step (inside
+  // `appendTransition`), well after a caller such as
+  // `finalizeConversionSubmission` had already written a durable snapshot,
+  // envelope, and report row. `verifyConvertingToConvertedIsLegal` is a new
+  // public, read-only preflight that callers must invoke *before* any
+  // durable write, so an illegal-lifecycle call can be rejected with zero
+  // side effects.
+  //
+  // NOTE for RED evidence: before the fix lands, `verifyConvertingToConvertedIsLegal`
+  // does not exist on `IngestBatchCoordinator`, so every call below throws a
+  // `TypeError: ... is not a function`. The first test (legal case, expects
+  // no throw) fails for the intended reason. The second and third tests
+  // (expect `toThrow(/converting/)`) still fail pre-fix, but for the "wrong
+  // reason" -- the TypeError's message does not match `/converting/` -- which
+  // is still genuine RED (the assertions do not pass against pristine code).
+
+  test("does not throw when the exact source version's actual latest status is converting", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-verify-legal-ok-"));
+    try {
+      const inputPath = path.join(root, "input.md");
+      await writeFile(inputPath, "# Source\n\nOriginal content.", "utf8");
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: inputPath } }],
+      });
+      const request = prepared.requests[0]!;
+      await coordinator.markConverting({
+        sourceId: request.sourceId,
+        sourceVersionId: request.sourceVersionId,
+        ingestId: request.ingestId,
+        fromStatus: "fingerprinted",
+      });
+
+      expect(() =>
+        (coordinator as unknown as { verifyConvertingToConvertedIsLegal(input: { sourceId: string; sourceVersionId: string }): void }).verifyConvertingToConvertedIsLegal(
+          { sourceId: request.sourceId, sourceVersionId: request.sourceVersionId },
+        ),
+      ).not.toThrow();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("throws mentioning converting when the exact source version's actual latest status is only fingerprinted", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-verify-legal-fingerprinted-"));
+    try {
+      const inputPath = path.join(root, "input.md");
+      await writeFile(inputPath, "# Source\n\nOriginal content.", "utf8");
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: "ingest:ffffffff-ffff-4fff-8fff-ffffffffffff",
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: inputPath } }],
+      });
+      const request = prepared.requests[0]!;
+      // Deliberately does NOT call markConverting: the source version's
+      // actual latest recorded status is still "fingerprinted".
+
+      expect(() =>
+        (coordinator as unknown as { verifyConvertingToConvertedIsLegal(input: { sourceId: string; sourceVersionId: string }): void }).verifyConvertingToConvertedIsLegal(
+          { sourceId: request.sourceId, sourceVersionId: request.sourceVersionId },
+        ),
+      ).toThrow(/converting/);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("throws mentioning converting when the source id and source version id have no recorded registry history at all", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-verify-legal-unrecorded-"));
+    try {
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      expect(() =>
+        (coordinator as unknown as { verifyConvertingToConvertedIsLegal(input: { sourceId: string; sourceVersionId: string }): void }).verifyConvertingToConvertedIsLegal(
+          {
+            sourceId: "source:99999999-9999-4999-8999-999999999999",
+            sourceVersionId: "source-version:88888888-8888-4888-8888-888888888888",
+          },
+        ),
+      ).toThrow(/converting/);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -19,6 +19,34 @@ const FIXTURES_ROOT = path.join(__dirname, "fixtures", "ingest");
 
 async function readFixture(name: string): Promise<string> {
   return readFile(path.join(FIXTURES_ROOT, name), "utf8");
+}
+
+/**
+ * Prepares a single source through `discovered` -> `fingerprinted` ->
+ * `converting` and returns the resulting `ConversionRequest`. Shared by
+ * `finalizeConversionSubmission` tests and the `assertReopenedEnvelopeMatchesMarkdown`
+ * tests below, which both need a legally-`converting` request to finalize.
+ */
+async function setUpPreparedRequest(root: string, sourceFileName: string, sourceMarkdown: string) {
+  const sourcePath = path.join(root, sourceFileName);
+  await writeFile(sourcePath, sourceMarkdown, "utf8");
+  const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+  const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+  const prepared = await coordinator.prepare({
+    schema_version: "1.0",
+    ingest_id: `ingest:${randomUUID()}`,
+    created_at: "2026-07-27T10:00:00.000Z",
+    sources: [{ locator: { kind: "local", path: sourcePath } }],
+  });
+  expect(prepared.requests).toHaveLength(1);
+  const request = prepared.requests[0]!;
+  await coordinator.markConverting({
+    sourceId: request.sourceId,
+    sourceVersionId: request.sourceVersionId,
+    ingestId: request.ingestId,
+    fromStatus: "fingerprinted",
+  });
+  return { coordinator, registry, request, sourcePath };
 }
 
 describe("validateConversionContent", () => {
@@ -297,6 +325,220 @@ describe("validateConversionContent", () => {
 
     expect(issues.map((issue) => issue.code)).toContain("submission_schema_invalid");
   });
+
+  test("blocks a secret hidden only in the Copilot-authored summary field", () => {
+    const issues = validateConversionContent("text/markdown", "# Policy\n\nBody text.", {
+      source_id: "source:11111111-1111-4111-8111-111111111111",
+      source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+      copilot_product: "github-copilot",
+      session_id: null,
+      markdown_path: "converted.md",
+      summary: `A policy document whose summary leaks password=${"x".repeat(20)}`,
+      warnings: [],
+      uncertainties: [],
+      image_analysis: null,
+    });
+
+    expect(issues.some((issue) => issue.code === "unsafe_password")).toBe(true);
+    expect(issues.some((issue) => issue.path.includes("summary"))).toBe(true);
+  });
+
+  test("blocks a secret hidden only in a Copilot-authored warning", () => {
+    const issues = validateConversionContent("text/markdown", "# Policy\n\nBody text.", {
+      source_id: "source:11111111-1111-4111-8111-111111111111",
+      source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+      copilot_product: "github-copilot",
+      session_id: null,
+      markdown_path: "converted.md",
+      summary: "A policy document converted from a Word document describing escalation rules.",
+      warnings: [`One field could not be verified: password=${"x".repeat(20)}`],
+      uncertainties: [],
+      image_analysis: null,
+    });
+
+    expect(issues.some((issue) => issue.code === "unsafe_password")).toBe(true);
+    expect(issues.some((issue) => issue.path.includes("warnings"))).toBe(true);
+  });
+
+  test("blocks a secret hidden only in a Copilot-authored uncertainty", () => {
+    const issues = validateConversionContent("text/markdown", "# Policy\n\nBody text.", {
+      source_id: "source:11111111-1111-4111-8111-111111111111",
+      source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+      copilot_product: "github-copilot",
+      session_id: null,
+      markdown_path: "converted.md",
+      summary: "A policy document converted from a Word document describing escalation rules.",
+      warnings: [],
+      uncertainties: [`Uncertain whether this is current: password=${"x".repeat(20)}`],
+      image_analysis: null,
+    });
+
+    expect(issues.some((issue) => issue.code === "unsafe_password")).toBe(true);
+    expect(issues.some((issue) => issue.path.includes("uncertainties"))).toBe(true);
+  });
+
+  test("blocks a secret hidden only in image_analysis.visible_text", () => {
+    const issues = validateConversionContent("text/markdown", "# Diagram notes\n\nBody text.", {
+      source_id: "source:11111111-1111-4111-8111-111111111111",
+      source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+      copilot_product: "github-copilot",
+      session_id: null,
+      markdown_path: "converted.md",
+      summary: "Notes converted from a diagram screenshot describing an internal workflow.",
+      warnings: [],
+      uncertainties: [],
+      image_analysis: {
+        visible_text: [`password=${"x".repeat(20)}`],
+        nodes: [],
+        connections: [],
+        groups: [],
+      },
+    });
+
+    expect(issues.some((issue) => issue.code === "unsafe_password")).toBe(true);
+    expect(issues.some((issue) => issue.path.includes("image_analysis"))).toBe(true);
+  });
+
+  test("blocks a secret hidden only in image_analysis.nodes", () => {
+    const issues = validateConversionContent("text/markdown", "# Diagram notes\n\nBody text.", {
+      source_id: "source:11111111-1111-4111-8111-111111111111",
+      source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+      copilot_product: "github-copilot",
+      session_id: null,
+      markdown_path: "converted.md",
+      summary: "Notes converted from a diagram screenshot describing an internal workflow.",
+      warnings: [],
+      uncertainties: [],
+      image_analysis: {
+        visible_text: [],
+        nodes: [`password=${"x".repeat(20)}`],
+        connections: [],
+        groups: [],
+      },
+    });
+
+    expect(issues.some((issue) => issue.code === "unsafe_password")).toBe(true);
+    expect(issues.some((issue) => issue.path.includes("image_analysis"))).toBe(true);
+  });
+
+  test("blocks a secret hidden only in image_analysis.connections", () => {
+    const issues = validateConversionContent("text/markdown", "# Diagram notes\n\nBody text.", {
+      source_id: "source:11111111-1111-4111-8111-111111111111",
+      source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+      copilot_product: "github-copilot",
+      session_id: null,
+      markdown_path: "converted.md",
+      summary: "Notes converted from a diagram screenshot describing an internal workflow.",
+      warnings: [],
+      uncertainties: [],
+      image_analysis: {
+        visible_text: [],
+        nodes: ["Intake", "Triage"],
+        connections: [{ from: "Intake", to: "Triage", label: `password=${"x".repeat(20)}` }],
+        groups: [],
+      },
+    });
+
+    expect(issues.some((issue) => issue.code === "unsafe_password")).toBe(true);
+    expect(issues.some((issue) => issue.path.includes("image_analysis"))).toBe(true);
+  });
+
+  test("blocks a secret hidden only in image_analysis.groups", () => {
+    const issues = validateConversionContent("text/markdown", "# Diagram notes\n\nBody text.", {
+      source_id: "source:11111111-1111-4111-8111-111111111111",
+      source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+      copilot_product: "github-copilot",
+      session_id: null,
+      markdown_path: "converted.md",
+      summary: "Notes converted from a diagram screenshot describing an internal workflow.",
+      warnings: [],
+      uncertainties: [],
+      image_analysis: {
+        visible_text: [],
+        nodes: ["Intake"],
+        connections: [],
+        groups: [{ name: `password=${"x".repeat(20)}`, members: ["Intake"] }],
+      },
+    });
+
+    expect(issues.some((issue) => issue.code === "unsafe_password")).toBe(true);
+    expect(issues.some((issue) => issue.path.includes("image_analysis"))).toBe(true);
+  });
+
+  test("rejects an image conversion whose analysis is entirely empty and carries no uncertainty", () => {
+    const issues = validateConversionContent(
+      "image/png",
+      "# Support flow\n\n## Visible text\n\n## Narrative\n\nNo readable content was found in this image.",
+      {
+        source_id: "source:11111111-1111-4111-8111-111111111111",
+        source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+        copilot_product: "github-copilot",
+        session_id: null,
+        markdown_path: "converted-flow.md",
+        summary: "A PNG screenshot that yielded no visible text, nodes, connections, or groups at all.",
+        warnings: [],
+        uncertainties: [],
+        image_analysis: {
+          visible_text: [],
+          nodes: [],
+          connections: [],
+          groups: [],
+        },
+      },
+    );
+
+    expect(issues.map((issue) => issue.code)).toContain("image_empty_without_uncertainty");
+  });
+
+  test("accepts an entirely empty image analysis when an explicit uncertainty accounts for it", () => {
+    const issues = validateConversionContent(
+      "image/png",
+      "# Support flow\n\n## Visible text\n\n## Narrative\n\nNo readable content was found in this image.",
+      {
+        source_id: "source:11111111-1111-4111-8111-111111111111",
+        source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+        copilot_product: "github-copilot",
+        session_id: null,
+        markdown_path: "converted-flow.md",
+        summary: "A PNG screenshot that yielded no visible text, nodes, connections, or groups at all.",
+        warnings: [],
+        uncertainties: ["The image appears blank or unreadable at the resolution provided; no content could be extracted."],
+        image_analysis: {
+          visible_text: [],
+          nodes: [],
+          connections: [],
+          groups: [],
+        },
+      },
+    );
+
+    expect(issues.map((issue) => issue.code)).not.toContain("image_empty_without_uncertainty");
+  });
+
+  test("does not accept a generic warning as an alternate bypass for an entirely empty image analysis", () => {
+    const issues = validateConversionContent(
+      "image/png",
+      "# Support flow\n\n## Visible text\n\n## Narrative\n\nNo readable content was found in this image.",
+      {
+        source_id: "source:11111111-1111-4111-8111-111111111111",
+        source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+        copilot_product: "github-copilot",
+        session_id: null,
+        markdown_path: "converted-flow.md",
+        summary: "A PNG screenshot that yielded no visible text, nodes, connections, or groups at all.",
+        warnings: ["The rendering tool reported low confidence for this screenshot."],
+        uncertainties: [],
+        image_analysis: {
+          visible_text: [],
+          nodes: [],
+          connections: [],
+          groups: [],
+        },
+      },
+    );
+
+    expect(issues.map((issue) => issue.code)).toContain("image_empty_without_uncertainty");
+  });
 });
 
 describe("writeConversionRequest", () => {
@@ -355,28 +597,6 @@ describe("writeConversionRequest", () => {
 });
 
 describe("finalizeConversionSubmission", () => {
-  async function setUpPreparedRequest(root: string, sourceFileName: string, sourceMarkdown: string) {
-    const sourcePath = path.join(root, sourceFileName);
-    await writeFile(sourcePath, sourceMarkdown, "utf8");
-    const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
-    const coordinator = IngestBatchCoordinator.localOnly(root, registry);
-    const prepared = await coordinator.prepare({
-      schema_version: "1.0",
-      ingest_id: `ingest:${randomUUID()}`,
-      created_at: "2026-07-27T10:00:00.000Z",
-      sources: [{ locator: { kind: "local", path: sourcePath } }],
-    });
-    expect(prepared.requests).toHaveLength(1);
-    const request = prepared.requests[0]!;
-    await coordinator.markConverting({
-      sourceId: request.sourceId,
-      sourceVersionId: request.sourceVersionId,
-      ingestId: request.ingestId,
-      fromStatus: "fingerprinted",
-    });
-    return { coordinator, request, sourcePath };
-  }
-
   test("writes durable snapshot/envelope evidence, verifies hashes, and deletes the staged binary", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "ingest-conversion-finalize-"));
     try {
@@ -544,6 +764,411 @@ describe("finalizeConversionSubmission", () => {
 
       await expect(access(request.envelopePath)).rejects.toThrow();
       await expect(access(request.stagedPath)).resolves.toBeNull();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("refuses to finalize -- and leaves zero durable evidence -- when the source's actual latest status is not converting", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-conversion-finalize-preflight-"));
+    try {
+      const sourcePath = path.join(root, "policy.md");
+      await writeFile(sourcePath, "# Original policy\n\nBody.", "utf8");
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: `ingest:${randomUUID()}`,
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: sourcePath } }],
+      });
+      const request = prepared.requests[0]!;
+      // Deliberately never call coordinator.markConverting(...): this
+      // source version's actual latest recorded status is still
+      // "fingerprinted", so finalizing a conversion for it is not legal.
+      const markdown = await readFixture("converted-policy.md");
+
+      await expect(
+        finalizeConversionSubmission({
+          root,
+          coordinator,
+          request,
+          markdown,
+          provider: {
+            kind: "local",
+            originalLocator: sourcePath,
+            canonicalLocator: sourcePath,
+            providerItemId: null,
+            repository: null,
+            refOrCommit: null,
+            gitObjectId: null,
+            etag: null,
+            lastModified: null,
+          },
+          source: {
+            title: "policy.md",
+            mimeType: "text/markdown",
+            extension: ".md",
+            byteSize: Buffer.byteLength("# Original policy\n\nBody.", "utf8"),
+            sourceDate: null,
+            retrievedAt: "2026-07-27T10:00:00.000Z",
+            rawSha256: "a".repeat(64),
+          },
+          submission: {
+            source_id: request.sourceId,
+            source_version_id: request.sourceVersionId,
+            copilot_product: "github-copilot",
+            session_id: null,
+            markdown_path: "converted-policy.md",
+            summary: "An escalation policy converted from a Word document into governed Markdown evidence.",
+            warnings: [],
+            uncertainties: [],
+            image_analysis: null,
+          },
+          conversionReport: { sourceVersionIds: [request.sourceVersionId] },
+        }),
+      ).rejects.toThrow(/converting/);
+
+      // The preflight must fire before *any* durable write: no snapshot, no
+      // envelope, and no report row -- and the staged input must remain
+      // exactly as it was.
+      await expect(access(request.envelopePath)).rejects.toThrow();
+      const snapshotPath = path.join(path.dirname(request.envelopePath), "converted.md");
+      await expect(access(snapshotPath)).rejects.toThrow();
+      const reportPath = path.join(
+        root,
+        "ingest",
+        "batches",
+        request.ingestId.slice(request.ingestId.indexOf(":") + 1),
+        "report.jsonl",
+      );
+      await expect(access(reportPath)).rejects.toThrow();
+      await expect(access(request.stagedPath)).resolves.toBeNull();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("fails closed when a secret is hidden only in submission metadata rather than the Markdown itself", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-conversion-finalize-unsafe-metadata-"));
+    try {
+      const { coordinator, request } = await setUpPreparedRequest(root, "policy.md", "# Original policy\n\nBody.");
+      const markdown = await readFixture("converted-policy.md");
+
+      await expect(
+        finalizeConversionSubmission({
+          root,
+          coordinator,
+          request,
+          markdown,
+          provider: {
+            kind: "local",
+            originalLocator: path.join(root, "policy.md"),
+            canonicalLocator: path.join(root, "policy.md"),
+            providerItemId: null,
+            repository: null,
+            refOrCommit: null,
+            gitObjectId: null,
+            etag: null,
+            lastModified: null,
+          },
+          source: {
+            title: "policy.md",
+            mimeType: "text/markdown",
+            extension: ".md",
+            byteSize: Buffer.byteLength("# Original policy\n\nBody.", "utf8"),
+            sourceDate: null,
+            retrievedAt: "2026-07-27T10:00:00.000Z",
+            rawSha256: "a".repeat(64),
+          },
+          submission: {
+            source_id: request.sourceId,
+            source_version_id: request.sourceVersionId,
+            copilot_product: "github-copilot",
+            session_id: null,
+            markdown_path: "converted-policy.md",
+            summary: "An escalation policy converted from a Word document into governed Markdown evidence.",
+            warnings: [],
+            uncertainties: [`Uncertain about one field: password=${"x".repeat(20)}`],
+            image_analysis: null,
+          },
+          conversionReport: { sourceVersionIds: [request.sourceVersionId] },
+        }),
+      ).rejects.toThrow(ConversionValidationError);
+
+      await expect(access(request.envelopePath)).rejects.toThrow();
+      await expect(access(request.stagedPath)).resolves.toBeNull();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("does not overwrite a prior source version's durable snapshot/envelope when a second version shares the same source_id", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-conversion-finalize-version-history-"));
+    try {
+      const { coordinator, registry, request: requestV1 } = await setUpPreparedRequest(
+        root,
+        "policy.md",
+        "# Original policy\n\nBody.",
+      );
+      const markdownV1 = await readFixture("converted-policy.md");
+
+      const resultV1 = await finalizeConversionSubmission({
+        root,
+        coordinator,
+        request: requestV1,
+        markdown: markdownV1,
+        provider: {
+          kind: "local",
+          originalLocator: path.join(root, "policy.md"),
+          canonicalLocator: path.join(root, "policy.md"),
+          providerItemId: null,
+          repository: null,
+          refOrCommit: null,
+          gitObjectId: null,
+          etag: null,
+          lastModified: null,
+        },
+        source: {
+          title: "policy.md",
+          mimeType: "text/markdown",
+          extension: ".md",
+          byteSize: Buffer.byteLength("# Original policy\n\nBody.", "utf8"),
+          sourceDate: null,
+          retrievedAt: "2026-07-27T10:00:00.000Z",
+          rawSha256: "a".repeat(64),
+        },
+        submission: {
+          source_id: requestV1.sourceId,
+          source_version_id: requestV1.sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: "converted-policy.md",
+          summary: "An escalation policy converted from a Word document into governed Markdown evidence.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        },
+        conversionReport: { sourceVersionIds: [requestV1.sourceVersionId] },
+      });
+
+      // Fabricate a second source version sharing the SAME source_id -- e.g.
+      // a later re-ingest of the same underlying document that produced new
+      // registry history for a distinct source_version_id.
+      const ingestIdV2 = `ingest:${randomUUID()}`;
+      const sourceVersionIdV2 = `source-version:${randomUUID()}`;
+      const stagingDirV2 = path.join(root, "staging", ingestIdV2.slice(ingestIdV2.indexOf(":") + 1));
+      await mkdir(stagingDirV2, { recursive: true });
+      const stagedPathV2 = path.join(stagingDirV2, "policy-v2.md");
+      const markdownV2 = "# Updated policy\n\nThis version supersedes the prior escalation policy body.";
+      await writeFile(stagedPathV2, "# Original policy v2\n\nBody v2.", "utf8");
+
+      await registry.append({
+        schema_version: "1.0",
+        event_id: `event:${randomUUID()}`,
+        recorded_at: new Date().toISOString(),
+        source_id: requestV1.sourceId,
+        source_version_id: sourceVersionIdV2,
+        ingest_id: ingestIdV2,
+        from_status: null,
+        to_status: "discovered",
+        detail: {},
+      });
+      await registry.append({
+        schema_version: "1.0",
+        event_id: `event:${randomUUID()}`,
+        recorded_at: new Date().toISOString(),
+        source_id: requestV1.sourceId,
+        source_version_id: sourceVersionIdV2,
+        ingest_id: ingestIdV2,
+        from_status: "discovered",
+        to_status: "fingerprinted",
+        detail: { staged_path: stagedPathV2 },
+      });
+      await coordinator.markConverting({
+        sourceId: requestV1.sourceId,
+        sourceVersionId: sourceVersionIdV2,
+        ingestId: ingestIdV2,
+        fromStatus: "fingerprinted",
+      });
+
+      const envelopePathV2 = (
+        coordinator as unknown as {
+          envelopePathFor(sourceId: string, sourceVersionId: string): string;
+        }
+      ).envelopePathFor(requestV1.sourceId, sourceVersionIdV2);
+
+      const requestV2 = {
+        ingestId: ingestIdV2,
+        sourceId: requestV1.sourceId,
+        sourceVersionId: sourceVersionIdV2,
+        stagedPath: stagedPathV2,
+        envelopePath: envelopePathV2,
+        requestedFormat: "text/markdown",
+      };
+
+      await finalizeConversionSubmission({
+        root,
+        coordinator,
+        request: requestV2,
+        markdown: markdownV2,
+        provider: {
+          kind: "local",
+          originalLocator: stagedPathV2,
+          canonicalLocator: stagedPathV2,
+          providerItemId: null,
+          repository: null,
+          refOrCommit: null,
+          gitObjectId: null,
+          etag: null,
+          lastModified: null,
+        },
+        source: {
+          title: "policy-v2.md",
+          mimeType: "text/markdown",
+          extension: ".md",
+          byteSize: Buffer.byteLength("# Original policy v2\n\nBody v2.", "utf8"),
+          sourceDate: null,
+          retrievedAt: "2026-07-27T10:05:00.000Z",
+          rawSha256: "b".repeat(64),
+        },
+        submission: {
+          source_id: requestV1.sourceId,
+          source_version_id: sourceVersionIdV2,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: "converted.md",
+          summary: "An updated escalation policy converted from a newer version of the same source document.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        },
+        conversionReport: { sourceVersionIds: [sourceVersionIdV2] },
+      });
+
+      // The first source version's own durable evidence must remain exactly
+      // what it was -- a second source version sharing the same source_id
+      // must never be able to clobber it.
+      await expect(readFile(resultV1.snapshotPath, "utf8")).resolves.toBe(markdownV1);
+      const envelopeV1OnDisk = sourceEnvelopeSchema.parse(
+        JSON.parse(await readFile(requestV1.envelopePath, "utf8")),
+      );
+      expect(envelopeV1OnDisk.source_version_id).toBe(requestV1.sourceVersionId);
+      expect(envelopeV1OnDisk.conversion.markdown_sha256).toBe(hashText(markdownV1));
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("assertReopenedEnvelopeMatchesMarkdown", () => {
+  async function loadAssertReopenedEnvelopeMatchesMarkdown() {
+    const conversionModule = (await import("../src/ingest/conversion.js")) as unknown as {
+      assertReopenedEnvelopeMatchesMarkdown?: (
+        envelope: unknown,
+        reopenedMarkdown: string,
+        envelopePath: string,
+      ) => void;
+    };
+    const fn = conversionModule.assertReopenedEnvelopeMatchesMarkdown;
+    if (!fn) {
+      throw new Error(
+        "conversion.ts does not yet export assertReopenedEnvelopeMatchesMarkdown -- the M5 fix has not been applied.",
+      );
+    }
+    return fn;
+  }
+
+  async function finalizeAPolicyConversion(root: string) {
+    const { coordinator, request } = await setUpPreparedRequest(root, "policy.md", "# Original policy\n\nBody.");
+    const markdown = await readFixture("converted-policy.md");
+    const result = await finalizeConversionSubmission({
+      root,
+      coordinator,
+      request,
+      markdown,
+      provider: {
+        kind: "local",
+        originalLocator: path.join(root, "policy.md"),
+        canonicalLocator: path.join(root, "policy.md"),
+        providerItemId: null,
+        repository: null,
+        refOrCommit: null,
+        gitObjectId: null,
+        etag: null,
+        lastModified: null,
+      },
+      source: {
+        title: "policy.md",
+        mimeType: "text/markdown",
+        extension: ".md",
+        byteSize: Buffer.byteLength("# Original policy\n\nBody.", "utf8"),
+        sourceDate: null,
+        retrievedAt: "2026-07-27T10:00:00.000Z",
+        rawSha256: "a".repeat(64),
+      },
+      submission: {
+        source_id: request.sourceId,
+        source_version_id: request.sourceVersionId,
+        copilot_product: "github-copilot",
+        session_id: null,
+        markdown_path: "converted-policy.md",
+        summary: "An escalation policy converted from a Word document into governed Markdown evidence.",
+        warnings: [],
+        uncertainties: [],
+        image_analysis: null,
+      },
+      conversionReport: { sourceVersionIds: [request.sourceVersionId] },
+    });
+    return { result, markdown };
+  }
+
+  test("passes when the reopened markdown matches every recorded hash and fingerprint", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-conversion-reopen-match-"));
+    try {
+      const { result, markdown } = await finalizeAPolicyConversion(root);
+      const assertFn = await loadAssertReopenedEnvelopeMatchesMarkdown();
+
+      expect(() => assertFn(result.envelope, markdown, result.envelopePath)).not.toThrow();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("throws when the recomputed normalized_text_sha256 does not match the reopened markdown", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-conversion-reopen-normalized-mismatch-"));
+    try {
+      const { result, markdown } = await finalizeAPolicyConversion(root);
+      const assertFn = await loadAssertReopenedEnvelopeMatchesMarkdown();
+      const tamperedEnvelope = {
+        ...result.envelope,
+        conversion: { ...result.envelope.conversion, normalized_text_sha256: "0".repeat(64) },
+      };
+
+      expect(() => assertFn(tamperedEnvelope, markdown, result.envelopePath)).toThrow(
+        /normalized_text_sha256/,
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("throws when the recomputed near_duplicate_fingerprint does not match the reopened markdown", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-conversion-reopen-fingerprint-mismatch-"));
+    try {
+      const { result, markdown } = await finalizeAPolicyConversion(root);
+      const assertFn = await loadAssertReopenedEnvelopeMatchesMarkdown();
+      const tamperedEnvelope = {
+        ...result.envelope,
+        conversion: {
+          ...result.envelope.conversion,
+          near_duplicate_fingerprint: "simhash64:v1:0000000000000000",
+        },
+      };
+
+      expect(() => assertFn(tamperedEnvelope, markdown, result.envelopePath)).toThrow(
+        /near_duplicate_fingerprint/,
+      );
     } finally {
       await rm(root, { recursive: true, force: true });
     }

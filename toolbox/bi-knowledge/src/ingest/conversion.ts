@@ -73,6 +73,55 @@ function idSuffix(prefixedId: string): string {
   return separatorIndex === -1 ? prefixedId : prefixedId.slice(separatorIndex + 1);
 }
 
+/**
+ * Scans every Copilot-authored field that becomes durable evidence for
+ * secrets and other sensitive content -- not only the Markdown body.
+ * `summary`, `warnings`, `uncertainties`, and (when present) every
+ * `image_analysis` field are exactly as capable of carrying a pasted
+ * secret as the Markdown itself, and every one of them is written
+ * verbatim into the durable envelope and report row. Each field is
+ * scanned separately, with a distinct `path` label identifying exactly
+ * which field a hit came from, so the existing `unsafe_*` issue codes
+ * stay meaningful (a caller can tell "the secret is in the summary", not
+ * merely "somewhere in this submission").
+ */
+function scanSubmissionForUnsafeContent(submission: ConversionSubmission): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const scanField = (content: string, fieldPath: string): void => {
+    issues.push(...scanUnsafeContent(content, fieldPath));
+  };
+
+  scanField(submission.summary, `${submission.markdown_path}#summary`);
+  submission.warnings.forEach((warning, index) => {
+    scanField(warning, `${submission.markdown_path}#warnings[${index}]`);
+  });
+  submission.uncertainties.forEach((uncertainty, index) => {
+    scanField(uncertainty, `${submission.markdown_path}#uncertainties[${index}]`);
+  });
+
+  const imageAnalysis = submission.image_analysis;
+  if (imageAnalysis) {
+    imageAnalysis.visible_text.forEach((text, index) => {
+      scanField(text, `${submission.markdown_path}#image_analysis.visible_text[${index}]`);
+    });
+    imageAnalysis.nodes.forEach((node, index) => {
+      scanField(node, `${submission.markdown_path}#image_analysis.nodes[${index}]`);
+    });
+    imageAnalysis.connections.forEach((connection, index) => {
+      const joined = `${connection.from} -> ${connection.to}${
+        connection.label ? ` (${connection.label})` : ""
+      }`;
+      scanField(joined, `${submission.markdown_path}#image_analysis.connections[${index}]`);
+    });
+    imageAnalysis.groups.forEach((group, index) => {
+      const joined = `${group.name}: ${group.members.join(", ")}`;
+      scanField(joined, `${submission.markdown_path}#image_analysis.groups[${index}]`);
+    });
+  }
+
+  return issues;
+}
+
 /** Returns `true` when `markdown` contains a Markdown table whose data-row count exceeds {@link TABLE_TRUNCATION_ROW_THRESHOLD} with no truncation notice anywhere in the document. */
 function isMissingTruncationNotice(markdown: string): boolean {
   if (TRUNCATION_NOTICE_RE.test(markdown)) {
@@ -207,6 +256,21 @@ export function validateConversionContent(
       );
     }
     if (imageAnalysis) {
+      const hasAnyEvidence =
+        imageAnalysis.visible_text.length > 0 ||
+        imageAnalysis.nodes.length > 0 ||
+        imageAnalysis.connections.length > 0 ||
+        imageAnalysis.groups.length > 0;
+      if (!hasAnyEvidence && submission.uncertainties.length === 0) {
+        report(
+          "error",
+          "image_empty_without_uncertainty",
+          "Image conversion recorded no visible text, nodes, connections, or groups, and no " +
+            "explicit uncertainty explaining why -- an empty image_analysis must never be " +
+            "accepted as a successful conversion.",
+        );
+      }
+
       const hasRelationships =
         imageAnalysis.connections.length > 0 || imageAnalysis.groups.length > 0;
       if (imageAnalysis.nodes.length > 0 && !hasRelationships && submission.uncertainties.length === 0) {
@@ -236,6 +300,7 @@ export function validateConversionContent(
   }
 
   issues.push(...scanUnsafeContent(markdown, submission.markdown_path));
+  issues.push(...scanSubmissionForUnsafeContent(submission));
 
   return issues;
 }
@@ -338,23 +403,71 @@ export async function writeConversionRequest(input: WriteConversionRequestInput)
 }
 
 /**
+ * Cross-checks a freshly reopened, schema-parsed {@link SourceEnvelope}'s
+ * recorded `markdown_sha256`, `normalized_text_sha256`, and
+ * `near_duplicate_fingerprint` against values recomputed directly from
+ * `reopenedMarkdown` -- Markdown bytes that were themselves just reopened
+ * from disk, not the in-memory values `finalizeConversionSubmission` used
+ * to build the envelope candidate in the first place. Exported as a
+ * standalone pure function (rather than left inlined) so a focused test
+ * can exercise a genuine mismatch directly; `finalizeConversionSubmission`
+ * itself is fully self-consistent end to end and can never organically
+ * produce a mismatch through its own public API alone.
+ */
+export function assertReopenedEnvelopeMatchesMarkdown(
+  envelope: SourceEnvelope,
+  reopenedMarkdown: string,
+  envelopePath: string,
+): void {
+  const recomputedMarkdownSha256 = hashText(reopenedMarkdown);
+  if (envelope.conversion.markdown_sha256 !== recomputedMarkdownSha256) {
+    throw new Error(
+      `Reopened envelope at ${envelopePath} does not record the computed markdown_sha256`,
+    );
+  }
+
+  const recomputedNormalizedTextSha256 = hashText(normalizeExtractedText(reopenedMarkdown));
+  if (envelope.conversion.normalized_text_sha256 !== recomputedNormalizedTextSha256) {
+    throw new Error(
+      `Reopened envelope at ${envelopePath} does not record the recomputed normalized_text_sha256`,
+    );
+  }
+
+  const recomputedNearDuplicateFingerprint = simHash64(reopenedMarkdown);
+  if (envelope.conversion.near_duplicate_fingerprint !== recomputedNearDuplicateFingerprint) {
+    throw new Error(
+      `Reopened envelope at ${envelopePath} does not record the recomputed near_duplicate_fingerprint`,
+    );
+  }
+}
+
+/**
  * Validates, durably records, and only then acts on a completed Copilot
  * conversion. This is the sole boundary through which a Copilot conversion
  * can ever become Git-persisted, durable evidence:
  *
- * 1. `validateConversionContent` runs first -- including the existing
- *    secret/sensitive-content scanner -- and if it finds any `error`
+ * 1. `coordinator.verifyConvertingToConvertedIsLegal` runs first, as a
+ *    read-only preflight -- confirming the exact source version's own
+ *    actual latest recorded registry status is `converting` and that
+ *    `converting -> converted` is a legal transition -- before a single
+ *    byte is written. A wrong-lifecycle or replayed/duplicate submission
+ *    is refused here, before `validateConversionContent` even runs, so it
+ *    leaves zero durable evidence behind.
+ * 2. `validateConversionContent` runs next -- including the existing
+ *    secret/sensitive-content scanner across every Copilot-authored
+ *    field, not only the Markdown body -- and if it finds any `error`
  *    severity issue, this throws {@link ConversionValidationError} before
  *    a single byte is written. A rejected submission leaves the staged
  *    binary and the registry's `converting` status exactly as they were.
- * 2. The Markdown snapshot and the `SourceEnvelope` are each written to a
+ * 3. The Markdown snapshot and the `SourceEnvelope` are each written to a
  *    temporary file beside their final destination and then renamed into
  *    place, so a reader never observes a partially written file.
- * 3. Both files are reopened from disk and their hashes re-verified
- *    against what was computed, so durability is proven against what
- *    actually reached the filesystem, not merely what was held in memory.
- * 4. A durable JSONL report row is appended describing this conversion.
- * 5. Only then is `coordinator.markConversionDurable` invoked -- Task 5's
+ * 4. Both files are reopened from disk and their hashes/fingerprint
+ *    re-verified against what was computed, so durability is proven
+ *    against what actually reached the filesystem, not merely what was
+ *    held in memory.
+ * 5. A durable JSONL report row is appended describing this conversion.
+ * 6. Only then is `coordinator.markConversionDurable` invoked -- Task 5's
  *    authoritative deletion checkpoint -- which independently re-verifies
  *    the envelope and snapshot before appending the `converted` event and
  *    removing the staged binary.
@@ -372,6 +485,15 @@ export async function finalizeConversionSubmission(
       `Conversion submission (${submission.source_id}/${submission.source_version_id}) does not match the requested source (${request.sourceId}/${request.sourceVersionId})`,
     );
   }
+
+  // Fail fast on lifecycle before any write, and before spending effort
+  // validating content: a wrong-lifecycle or replayed submission must
+  // leave zero durable evidence, not merely be rejected once
+  // `markConversionDurable` is finally reached.
+  input.coordinator.verifyConvertingToConvertedIsLegal({
+    sourceId: request.sourceId,
+    sourceVersionId: request.sourceVersionId,
+  });
 
   const issues = validateConversionContent(request.requestedFormat, input.markdown, submission);
   const errorIssues = issues.filter((issue) => issue.severity === "error");
@@ -463,11 +585,7 @@ export async function finalizeConversionSubmission(
   const reopenedEnvelope = sourceEnvelopeSchema.parse(
     JSON.parse(await readFile(envelopePath, "utf8")),
   );
-  if (reopenedEnvelope.conversion.markdown_sha256 !== markdownSha256) {
-    throw new Error(
-      `Reopened envelope at ${envelopePath} does not record the computed markdown_sha256`,
-    );
-  }
+  assertReopenedEnvelopeMatchesMarkdown(reopenedEnvelope, reopenedMarkdown, envelopePath);
 
   const reportPath = path.join(
     input.root,
