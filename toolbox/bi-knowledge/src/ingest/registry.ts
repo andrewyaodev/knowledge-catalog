@@ -11,7 +11,11 @@ type AppendHandle = {
   close(): Promise<void>;
 };
 
-export const jsonlIngestRegistryIo = {
+type JsonlIngestRegistryIo = {
+  openAppend(filePath: string): Promise<AppendHandle>;
+};
+
+const defaultJsonlIngestRegistryIo: JsonlIngestRegistryIo = Object.freeze({
   async openAppend(filePath: string): Promise<AppendHandle> {
     const handle = await open(filePath, "a");
     return {
@@ -26,12 +30,12 @@ export const jsonlIngestRegistryIo = {
       },
     };
   },
-};
+});
 
 export class JsonlIngestRegistry {
-  static async open(filePath: string): Promise<JsonlIngestRegistry> {
+  static async open(filePath: string, io: JsonlIngestRegistryIo = defaultJsonlIngestRegistryIo): Promise<JsonlIngestRegistry> {
     await mkdir(path.dirname(filePath), { recursive: true });
-    const registry = new JsonlIngestRegistry(filePath);
+    const registry = new JsonlIngestRegistry(filePath, io);
 
     try {
       await access(filePath);
@@ -64,11 +68,11 @@ export class JsonlIngestRegistry {
   private readonly eventsBySourceVersionId = new Map<string, RegistryEvent[]>();
   private readonly eventsByCanonicalLocator = new Map<string, RegistryEvent[]>();
 
-  private constructor(private readonly filePath: string) {}
+  private constructor(private readonly filePath: string, private readonly io: JsonlIngestRegistryIo) {}
 
   async append(event: RegistryEvent): Promise<void> {
     const validated = registryEventSchema.parse(event);
-    const handle = await jsonlIngestRegistryIo.openAppend(this.filePath);
+    const handle = await this.io.openAppend(this.filePath);
 
     try {
       await handle.write(`${JSON.stringify(validated)}\n`);

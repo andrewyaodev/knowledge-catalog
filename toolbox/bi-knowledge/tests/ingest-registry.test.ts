@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, test } from "bun:test";
 
-import { JsonlIngestRegistry, jsonlIngestRegistryIo } from "../src/ingest/registry.js";
+import { JsonlIngestRegistry } from "../src/ingest/registry.js";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -93,15 +93,14 @@ describe("JSONL ingest registry", () => {
   test("does not update in-memory state when close fails", async () => {
     const root = await makeScratchDir("ingest-registry-close-failure");
     const registryPath = path.join(root, "sources.jsonl");
-    const registry = await JsonlIngestRegistry.open(registryPath);
-    const originalOpenAppend = jsonlIngestRegistryIo.openAppend;
-
-    jsonlIngestRegistryIo.openAppend = async () => ({
+    const registry = await JsonlIngestRegistry.open(registryPath, {
+      openAppend: async () => ({
       write: async () => {},
       sync: async () => {},
       close: async () => {
         throw new Error("close failed");
       },
+      }),
     });
 
     try {
@@ -123,7 +122,6 @@ describe("JSONL ingest registry", () => {
       ).rejects.toThrow("close failed");
       expect(registry.allEvents()).toHaveLength(0);
     } finally {
-      jsonlIngestRegistryIo.openAppend = originalOpenAppend;
       await rm(root, { recursive: true, force: true });
     }
   });
