@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:6aaf3bf0-1dd0-4bc5-8e41-0013444609a1",
+  "source_version_id": "source-version:f00fa42f-d463-42ed-953e-7e550e73f3bd",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\Delivery-Partner-Performance-Insights.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\Delivery-Partner-Performance-Insights.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Delivery-Partner-Performance-Insights.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 6477,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:09.133Z",
+    "raw_sha256": "48c1208e5e075a3e7e8c8a280368e32442a169a1ec6d803fb776b33da911081d"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:09.177Z",
+    "markdown_sha256": "e78ec1c475ad343d29705f1fd853cb85da83199294939c43081a446d42e5be58",
+    "normalized_text_sha256": "0c9aa719d92eb7262729418c66bec079968506d3f1a7192165ec0480f3f3961b",
+    "near_duplicate_fingerprint": "simhash64:v1:7e27675faef7cc9d",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Delivery-Partner-Performance-Insights\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

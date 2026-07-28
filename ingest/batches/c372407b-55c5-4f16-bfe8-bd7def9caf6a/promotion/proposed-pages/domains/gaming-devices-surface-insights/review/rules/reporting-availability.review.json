@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "gaming-devices-surface-insights",
+  "section": "rules",
+  "knowledge_id": "gaming-devices-surface-insights:reporting-availability",
+  "source_reference_knowledge_ids": [
+    "source:a602bffe-15f9-424a-9774-04f1a62daf3b"
+  ],
+  "source_version_ids": [
+    "source-version:8a6d367b-d451-4396-ae41-2166e8e2aa2c"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The 24-hour statement is not confirmed as a current governed SLA.",
+    "The evidence does not define the events that start and stop the SLA clock or how exceptions are approved."
+  ],
+  "owner": "Eddy Atinda",
+  "reviewer_group": [
+    "Alivin Duan",
+    "Josef K KHOI"
+  ],
+  "proposed_at": "2026-07-28T15:43:03.368Z"
+}

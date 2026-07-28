@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "modern-life-consumer-insights",
+  "section": "concepts",
+  "knowledge_id": "modern-life-consumer-insights:overview",
+  "source_reference_knowledge_ids": [
+    "source:14529165-7461-4a42-95c5-77453664f4d7"
+  ],
+  "source_version_ids": [
+    "source-version:7a65c5b8-99d7-417b-8c82-1386d4bca66a"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "LSS is expanded inconsistently across the corpus and is not expanded here.",
+    "The evidence does not settle whether MLGCS is a subdomain, operating scope, or reporting portfolio.",
+    "The boundary with adjacent consumer support, MSA, security, and Gaming Devices & Surface domains requires owner review."
+  ],
+  "owner": "Eddy Atinda",
+  "reviewer_group": [
+    "Alivin Duan",
+    "Josef K KHOI"
+  ],
+  "proposed_at": "2026-07-28T15:43:08.160Z"
+}

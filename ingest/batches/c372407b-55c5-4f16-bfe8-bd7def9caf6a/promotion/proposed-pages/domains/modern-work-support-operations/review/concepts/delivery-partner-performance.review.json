@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "modern-work-support-operations",
+  "section": "concepts",
+  "knowledge_id": "modern-work-support-operations:delivery-partner-performance",
+  "source_reference_knowledge_ids": [
+    "source:6aaf3bf0-1dd0-4bc5-8e41-0013444609a1",
+    "source:c44b6cea-e4fb-4c36-8754-ffb233660b2f"
+  ],
+  "source_version_ids": [
+    "source-version:f00fa42f-d463-42ed-953e-7e550e73f3bd",
+    "source-version:0bc37898-140c-4c5b-94d7-bf9199985df6"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "Authoritative formulas, exclusions, and grain are not established for CVR, SRR, IR, FDR, FWR, CWT, DTC, CSAT, SSAT, or DSAT.",
+    "Agent-level comparisons require privacy and minimum-population controls that are not defined.",
+    "The two source revisions overlap; the newer documentation is treated as a descriptive superset, not a separate model."
+  ],
+  "owner": "Sanatan Sanadhya",
+  "reviewer_group": [
+    "Kaylin Ly",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:43:15.938Z"
+}

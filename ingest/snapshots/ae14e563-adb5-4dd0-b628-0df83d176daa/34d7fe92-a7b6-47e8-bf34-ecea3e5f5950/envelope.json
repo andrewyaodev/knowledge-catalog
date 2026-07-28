@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:ae14e563-adb5-4dd0-b628-0df83d176daa",
+  "source_version_id": "source-version:34d7fe92-a7b6-47e8-bf34-ecea3e5f5950",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DPresales.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DPresales.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "LSS%2DPresales.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 3,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:26.817Z",
+    "raw_sha256": "03626549a59abf648ee59163b3b8acbf66c36513cb1e76d6e277bc044c926e30"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:26.830Z",
+    "markdown_sha256": "99d553f36ce72fa5e0d99835cbaf0fe079841bee5e567a837f0f3261fdedaee3",
+    "normalized_text_sha256": "7928323a1f69391058f4d14193e9535c15241b6bfe94c58dd08290ef57845661",
+    "near_duplicate_fingerprint": "simhash64:v1:63587145b87ab159",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"LSS-Presales\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

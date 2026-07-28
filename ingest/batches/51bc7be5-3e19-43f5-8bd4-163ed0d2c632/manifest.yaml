@@ -1,0 +1,16 @@
+schema_version: "1.0"
+ingest_id: ingest:51bc7be5-3e19-43f5-8bd4-163ed0d2c632
+generated_at: 2026-07-28T11:05:08.072Z
+requests:
+  - source_id: source:f9db7c98-8d32-4436-b61c-20f664b8a1de
+    source_version_id: source-version:a977004e-afda-4f8e-a007-76277124407d
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\51bc7be5-3e19-43f5-8bd4-163ed0d2c632\664b5a80-6337-43de-b204-5000a96ab433.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\f9db7c98-8d32-4436-b61c-20f664b8a1de\a977004e-afda-4f8e-a007-76277124407d\envelope.json
+    requested_format: text/markdown
+  - source_id: source:fb7070b6-e447-4d46-8871-4611ed5cf837
+    source_version_id: source-version:af292188-6178-4592-8d4f-e25564b553b6
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\51bc7be5-3e19-43f5-8bd4-163ed0d2c632\95ff7549-b692-48bb-842b-b4b6db2e1e7c.png
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\fb7070b6-e447-4d46-8871-4611ed5cf837\af292188-6178-4592-8d4f-e25564b553b6\envelope.json
+    requested_format: image/png
+reused: []
+failures: []

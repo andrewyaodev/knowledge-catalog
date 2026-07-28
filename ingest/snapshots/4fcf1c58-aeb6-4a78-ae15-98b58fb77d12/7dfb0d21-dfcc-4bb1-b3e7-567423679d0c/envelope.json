@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:4fcf1c58-aeb6-4a78-ae15-98b58fb77d12",
+  "source_version_id": "source-version:7dfb0d21-dfcc-4bb1-b3e7-567423679d0c",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\CoPilot.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\CoPilot.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "CoPilot.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 65519,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:03.645Z",
+    "raw_sha256": "c99b9e21e04339d495e6875aabe676ba99d52728b9734a904a7cc53b4442e991"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:03.779Z",
+    "markdown_sha256": "c99b9e21e04339d495e6875aabe676ba99d52728b9734a904a7cc53b4442e991",
+    "normalized_text_sha256": "5f4fd28ef864e0f77c2301771117f220fed7441edc3cb476ec87302d5232b626",
+    "near_duplicate_fingerprint": "simhash64:v1:36a76552cb6d8ef9",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"1. CoPilot - Complete Data & Report Documentation\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:f08b4065-0d3b-4108-b601-2b281295a194",
+  "source_version_id": "source-version:45c9066a-6689-4bb1-9e53-60f72840a495",
+  "ingest_id": "ingest:f0535f91-9fe0-47f9-bcdf-59b9e8928a16",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Dev-&-Learning\\TPnD_lifecycle.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Dev-&-Learning\\TPnD_lifecycle.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "TPnD_lifecycle.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 98525,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:57:52.085Z",
+    "raw_sha256": "eda6158e17e4107da290174104412b18e32848ad677e919b78ee2c20532e7fc8"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:57:52.106Z",
+    "markdown_sha256": "a5deb4ec61dbb22e8f07fadc52f35bd039e05aadad0554ebd558117ffb7c7b06",
+    "normalized_text_sha256": "9f6a90dba1f1a57bb3f4df9faf04302df20080603d7dc88b2c6f0e06d8eb43a1",
+    "near_duplicate_fingerprint": "simhash64:v1:227d9c95801c898f",
+    "summary": "A six-phase case-management lifecycle detailing Duty Manager and PTC actions, cross-phase activities, manager actions, and named owners for phases plus survey and reporting.",
+    "warnings": [],
+    "uncertainties": [
+      "“TCF” and “PTC” are visible acronyms, but the image does not expand them.",
+      "Survey and Reporting are numbered 7 and 8 in the Phase Owners panel, although the main lifecycle arrow contains only six phases; their exact status as phases or post-lifecycle responsibilities is not explained.",
+      "“Common Actions on All Phases” and “PTC Specific Actions on All Phases” explicitly say they apply to all phases; their connections to every phase are represented conceptually because the image does not draw individual arrows."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

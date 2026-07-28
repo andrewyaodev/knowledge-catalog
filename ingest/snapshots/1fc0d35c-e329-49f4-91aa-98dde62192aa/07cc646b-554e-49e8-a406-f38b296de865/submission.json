@@ -1,0 +1,103 @@
+{
+  "source_id": "source:1fc0d35c-e329-49f4-91aa-98dde62192aa",
+  "source_version_id": "source-version:07cc646b-554e-49e8-a406-f38b296de865",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\1fc0d35c-e329-49f4-91aa-98dde62192aa\\07cc646b-554e-49e8-a406-f38b296de865\\converted.md",
+  "summary": "A governed transcription of a Microsoft Partner webpage promoting Technical Presales and Deployment Services, including navigation, service description, call to action, and supporting explanation.",
+  "warnings": [
+    "This is a static webpage screenshot; interactive destinations and hidden navigation content are not visible."
+  ],
+  "uncertainties": [
+    "The screenshot does not show the destination or behavior of the “Create a new TPD request” control.",
+    "Dropdown indicators are visible beside some navigation labels, but their menus and contents are not open.",
+    "The pictured person's identity and the photograph's business context are not stated."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "Microsoft",
+      "Partner",
+      "Partnership",
+      "Explore",
+      "Connect",
+      "Blogs & stories",
+      "Skilling",
+      "Support & Advisory",
+      "Find a partner",
+      "Partner Center",
+      "Search",
+      "Sign in",
+      "Technical Presales and Deployment Services",
+      "Get the help you need to build your practice or solution. Access personalized assistance from Microsoft partner technical consultants.",
+      "Create a new TPD request",
+      "Find the help you need—when you need it most",
+      "Use Technical Presales & Deployment Services (TPD) for personalized, one-to-one consultations to plan, build, and publish your Microsoft AI & cloud services or applications and accelerate the closure of sales opportunities."
+    ],
+    "nodes": [
+      "Microsoft",
+      "Partner",
+      "Partnership",
+      "Explore",
+      "Connect",
+      "Blogs & stories",
+      "Skilling",
+      "Support & Advisory",
+      "Find a partner",
+      "Partner Center",
+      "Search",
+      "Sign in",
+      "Technical Presales and Deployment Services",
+      "Get the help you need to build your practice or solution. Access personalized assistance from Microsoft partner technical consultants.",
+      "Create a new TPD request",
+      "Find the help you need—when you need it most",
+      "Use Technical Presales & Deployment Services (TPD) for personalized, one-to-one consultations to plan, build, and publish your Microsoft AI & cloud services or applications and accelerate the closure of sales opportunities.",
+      "Hero photograph"
+    ],
+    "connections": [],
+    "groups": [
+      {
+        "name": "Site branding",
+        "members": [
+          "Microsoft",
+          "Partner"
+        ]
+      },
+      {
+        "name": "Primary navigation",
+        "members": [
+          "Partnership",
+          "Explore",
+          "Connect",
+          "Blogs & stories",
+          "Skilling",
+          "Support & Advisory",
+          "Find a partner"
+        ]
+      },
+      {
+        "name": "Account and utility navigation",
+        "members": [
+          "Partner Center",
+          "Search",
+          "Sign in"
+        ]
+      },
+      {
+        "name": "Hero content",
+        "members": [
+          "Technical Presales and Deployment Services",
+          "Get the help you need to build your practice or solution. Access personalized assistance from Microsoft partner technical consultants.",
+          "Create a new TPD request",
+          "Hero photograph"
+        ]
+      },
+      {
+        "name": "Supporting information",
+        "members": [
+          "Find the help you need—when you need it most",
+          "Use Technical Presales & Deployment Services (TPD) for personalized, one-to-one consultations to plan, build, and publish your Microsoft AI & cloud services or applications and accelerate the closure of sales opportunities."
+        ]
+      }
+    ]
+  }
+}

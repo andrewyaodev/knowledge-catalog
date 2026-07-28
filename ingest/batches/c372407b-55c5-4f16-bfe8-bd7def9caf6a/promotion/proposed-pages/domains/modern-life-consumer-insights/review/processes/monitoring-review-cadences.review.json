@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "modern-life-consumer-insights",
+  "section": "processes",
+  "knowledge_id": "modern-life-consumer-insights:monitoring-review-cadences",
+  "source_reference_knowledge_ids": [
+    "source:14529165-7461-4a42-95c5-77453664f4d7"
+  ],
+  "source_version_ids": [
+    "source-version:7a65c5b8-99d7-417b-8c82-1386d4bca66a"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The evidence does not define authoritative thresholds, mandatory participants, or action ownership for each cadence."
+  ],
+  "owner": "Eddy Atinda",
+  "reviewer_group": [
+    "Alivin Duan",
+    "Josef K KHOI"
+  ],
+  "proposed_at": "2026-07-28T15:43:07.011Z"
+}

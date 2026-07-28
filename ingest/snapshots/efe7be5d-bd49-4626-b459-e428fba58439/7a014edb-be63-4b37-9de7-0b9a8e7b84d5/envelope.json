@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:efe7be5d-bd49-4626-b459-e428fba58439",
+  "source_version_id": "source-version:7a014edb-be63-4b37-9de7-0b9a8e7b84d5",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DConsumer-Postsales\\LSS-%2D-ML\\Reports-&-Backend-Details.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DConsumer-Postsales\\LSS-%2D-ML\\Reports-&-Backend-Details.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Reports-&-Backend-Details.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 7627,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:19:21.683Z",
+    "raw_sha256": "2d4abf372c5afea43e047e147f860adbc7eb66d195852205f52e4edf06e9a87b"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:19:21.714Z",
+    "markdown_sha256": "2d4abf372c5afea43e047e147f860adbc7eb66d195852205f52e4edf06e9a87b",
+    "normalized_text_sha256": "f8e62fe564c1142279a47709d73af961d3b118b24593025daa2e17f1ce19d435",
+    "near_duplicate_fingerprint": "simhash64:v1:dfc747c7bc95a41f",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Information\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

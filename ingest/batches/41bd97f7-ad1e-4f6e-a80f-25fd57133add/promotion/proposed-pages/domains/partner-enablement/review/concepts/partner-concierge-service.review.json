@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "domain_id": "partner-enablement",
+  "section": "concepts",
+  "knowledge_id": "partner-enablement:partner-concierge-service",
+  "source_reference_knowledge_ids": [
+    "source:41a100f8-cc01-41eb-8ef6-7ddf6e8db05a",
+    "source:b127f226-e3da-45a2-9295-6d1d7e18cc66",
+    "source:b957ae26-becf-4339-851f-e828b68056e2",
+    "source:929985d5-dc93-4576-a3b4-8dfb98d5a940",
+    "source:fa5f00e0-7e56-434a-9aa7-18729708ec26"
+  ],
+  "source_version_ids": [
+    "source-version:576e2de8-0974-42c1-a723-06198d063011",
+    "source-version:40f097ba-5aaf-42fb-8d02-d6bc7382ee56",
+    "source-version:6c3fa3ff-47ed-4d0c-bfe5-de94da49b0b2",
+    "source-version:0ecc3bd4-1d73-4b48-8d1d-73d797ed6668",
+    "source-version:d15cf52b-8bd4-44bd-b626-f99e5e7a6a58"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "Concierge evidence varies on program variant, activation route, cadence, and duration, including three-month and two-to-three-month descriptions.",
+    "Current Concierge and TP&D eligibility, benefit, advisory-hour, SLA, and access rules are time-sensitive and lack a confirmed effective date in the converted evidence.",
+    "Several image relationships are inferred from arrows, layout, and surrounding labels; their converted evidence records those uncertainties and should remain the source of truth for image-specific caveats."
+  ],
+  "owner": "Vivian Luo",
+  "reviewer_group": [
+    "Vincent Hao",
+    "Sunny Tran"
+  ],
+  "proposed_at": "2026-07-28T15:43:26.783Z"
+}

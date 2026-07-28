@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:c0672430-9e1b-42d4-9b70-057c792bbc62",
+  "source_version_id": "source-version:8d40658e-8f05-4165-83d7-1c4f42350529",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\image-32834415-3ab9-45df-b5c7-3037bf418b7f.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\image-32834415-3ab9-45df-b5c7-3037bf418b7f.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "image-32834415-3ab9-45df-b5c7-3037bf418b7f.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 176112,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:57:30.273Z",
+    "raw_sha256": "d34cb66d554f437828cf24cc06ac06fa5f5821ff036403757b5937ac23a04c50"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:57:30.324Z",
+    "markdown_sha256": "70a19b9829ae198e2a1f309cb2c34eef89e0797508e5be217470165310adc20f",
+    "normalized_text_sha256": "6181f93d8a399229fefc0ff7cd02a52c0cf6e6904bd28e56c175324ae35dc2e0",
+    "near_duplicate_fingerprint": "simhash64:v1:286115db8be684dd",
+    "summary": "A governed transcription of a five-stage Copilot customer-journey measurement framework spanning discovery, entry, engagement, human handoff, and resolution or prevention.",
+    "warnings": [],
+    "uncertainties": [
+      "One chat metric is visibly rendered as “Shor Abandoned %”; it may be a truncated or misspelled form of “Short Abandoned %,” but the missing character is not supplied.",
+      "The dotted “digital” and “human” region boundaries overlap stages, and their exact ownership rules are not explicitly defined.",
+      "A tiny inset image at the lower-right is too small to read and is not transcribed.",
+      "ASTS** and Voice 360** include double-asterisk markers, but no corresponding footnote text is visible."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

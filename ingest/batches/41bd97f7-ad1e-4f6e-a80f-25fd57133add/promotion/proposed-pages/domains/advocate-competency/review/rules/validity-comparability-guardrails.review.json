@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "domain_id": "advocate-competency",
+  "section": "rules",
+  "knowledge_id": "advocate-competency:validity-comparability-guardrails",
+  "source_reference_knowledge_ids": [
+    "source:4eb76c60-f118-4779-9139-bf997efe9027",
+    "source:4a702fe7-02c3-4815-9e09-7ef17f93cb14",
+    "source:11ff13bd-34e3-4196-baef-fbaa0f8200aa",
+    "source:f247354d-1bae-4c17-9690-3b89c005fa16",
+    "source:4f3e560d-7a94-4bbf-a918-173cbedaa582"
+  ],
+  "source_version_ids": [
+    "source-version:b93995ca-078d-4d8c-9bc0-7dbf8aa46735",
+    "source-version:f9154d13-002d-415a-b576-8a6867c94fc8",
+    "source-version:5a2023fc-0d91-4c6d-8a1d-7a6657539399",
+    "source-version:68bd0dba-6894-42c4-b557-0cbd5f88e828",
+    "source-version:f5d82a86-1471-487a-a99a-b27ff01a3dc8"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "Authoritative sample sizes, productive-status rules, rounding rules, and historical windows are not established for every line of business.",
+    "Some sources state that fractional scores of at least 0.75 round up, but that rule is not established as universal."
+  ],
+  "owner": "Joseph Kane",
+  "reviewer_group": [
+    "Grace Le",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:42:55.008Z"
+}

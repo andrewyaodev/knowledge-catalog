@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "domain_id": "save-desk-retention",
+  "section": "processes",
+  "knowledge_id": "save-desk-retention:cancellation-retention-journey",
+  "source_reference_knowledge_ids": [
+    "source:6b6617ed-b41c-485f-a29e-06fc04ff7526"
+  ],
+  "source_version_ids": [
+    "source-version:d92d9075-711d-4dd0-8f7b-61ce1c2a2733"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The evidence does not fully define approved entry-point eligibility, exclusions, or routing rules.",
+    "The evidence varies on whether Stick is assessed after 30, 60, or 90 days, or by a segment-specific window."
+  ],
+  "owner": "Joseph Kane",
+  "reviewer_group": [
+    "Jordan Le",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:43:35.781Z"
+}

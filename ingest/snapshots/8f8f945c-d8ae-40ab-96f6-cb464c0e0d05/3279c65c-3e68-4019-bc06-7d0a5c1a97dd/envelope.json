@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:8f8f945c-d8ae-40ab-96f6-cb464c0e0d05",
+  "source_version_id": "source-version:3279c65c-3e68-4019-bc06-7d0a5c1a97dd",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DPresales\\Commercial-Presales-Cloud.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DPresales\\Commercial-Presales-Cloud.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Commercial-Presales-Cloud.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 8522,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:28.497Z",
+    "raw_sha256": "70a6ea90104900b732bf79e5812af227cd11847b8e32b795f3e0666496bc3d4e"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:28.535Z",
+    "markdown_sha256": "70a6ea90104900b732bf79e5812af227cd11847b8e32b795f3e0666496bc3d4e",
+    "normalized_text_sha256": "c2621e74ed742427efa4935f55a9ff57d2ac85cd6009f703e926a071c7112f53",
+    "near_duplicate_fingerprint": "simhash64:v1:fb57554fbf859d9e",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Commercial Presales Overview and Business Context\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

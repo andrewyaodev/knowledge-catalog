@@ -262,6 +262,46 @@ describe("validateConversionContent", () => {
     expect(issues.map((issue) => issue.code)).toContain("active_content_forbidden");
   });
 
+  test("does not mistake ordinary identifiers ending in 'on' for event handlers", () => {
+    const issues = validateConversionContent(
+      "text/markdown",
+      "# SQL reference\n\n```sql\nWHERE InteractionType = 'Generated'\n```\n",
+      {
+        source_id: "source:11111111-1111-4111-8111-111111111111",
+        source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+        copilot_product: "github-copilot",
+        session_id: null,
+        markdown_path: "converted.md",
+        summary: "A Markdown source containing an ordinary SQL identifier and comparison.",
+        warnings: [],
+        uncertainties: [],
+        image_analysis: null,
+      },
+    );
+
+    expect(issues.map((issue) => issue.code)).not.toContain("active_content_forbidden");
+  });
+
+  test("rejects inline HTML event handlers", () => {
+    const issues = validateConversionContent(
+      "text/html",
+      '# Title\n\n<img src="image.png" onload = "alert(1)">',
+      {
+        source_id: "source:11111111-1111-4111-8111-111111111111",
+        source_version_id: "source-version:22222222-2222-4222-8222-222222222222",
+        copilot_product: "github-copilot",
+        session_id: null,
+        markdown_path: "converted.md",
+        summary: "An HTML page converted to Markdown that embeds an inline event handler.",
+        warnings: [],
+        uncertainties: [],
+        image_analysis: null,
+      },
+    );
+
+    expect(issues.map((issue) => issue.code)).toContain("active_content_forbidden");
+  });
+
   test("rejects a submission accompanied by a source-unreadable warning", () => {
     const issues = validateConversionContent("application/pdf", "# Title\n\n## Page 1\n\nBody text.", {
       source_id: "source:11111111-1111-4111-8111-111111111111",

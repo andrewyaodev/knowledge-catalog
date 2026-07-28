@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:f839ab5c-3497-400a-bedd-ef970abcf877",
+  "source_version_id": "source-version:1f3fccb8-1766-4e10-a196-1f4c86ed3a1c",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\MIRC.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\MIRC.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "MIRC.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 40405,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:14.492Z",
+    "raw_sha256": "0cc320e5cfe0281d961c19969f0d285d83a1de5f9a3fa9dba3fedd5163ebd41a"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:14.881Z",
+    "markdown_sha256": "0cc320e5cfe0281d961c19969f0d285d83a1de5f9a3fa9dba3fedd5163ebd41a",
+    "normalized_text_sha256": "e527ff919d806cc54383fded8637b0ddfbe53c8edb2bb4fe96f077ff248969d3",
+    "near_duplicate_fingerprint": "simhash64:v1:2b62713fcd5584bd",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"1. MIRC (new) — Report Documentation\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

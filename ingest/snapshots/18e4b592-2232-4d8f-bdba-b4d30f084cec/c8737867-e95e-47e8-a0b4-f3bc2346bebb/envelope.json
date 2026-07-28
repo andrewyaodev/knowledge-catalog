@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:18e4b592-2232-4d8f-bdba-b4d30f084cec",
+  "source_version_id": "source-version:c8737867-e95e-47e8-a0b4-f3bc2346bebb",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Customer_Journey_Ads_KPI.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Customer_Journey_Ads_KPI.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Customer_Journey_Ads_KPI.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 855007,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:56:11.451Z",
+    "raw_sha256": "fb959a673df25fbc98ddd2332ed63b202c1f54c04f7ae80fdaa75b67d66fa248"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:56:11.472Z",
+    "markdown_sha256": "b36facdfe72dd137bc63bfea5cf157b7d9223ba5d6e45047c97a26442d16fd03",
+    "normalized_text_sha256": "d46cd99130f65c546076fe2295711471544232750dab746f3cae7c7759f05f79",
+    "near_duplicate_fingerprint": "simhash64:v1:e15632f8abe4c06d",
+    "summary": "A governed transcription of an advertising customer-journey KPI diagram covering queue handling, lead classification, direct and influenced sales tracks, service measures, business outcomes, and cost.",
+    "warnings": [
+      "Some relationships are conveyed only by unlabeled braces, shared lines, or proximity and are identified as inferred."
+    ],
+    "uncertainties": [
+      "The large unlabeled brace after Sales Prospect and Non Sales Prospect visually introduces the downstream area, but it does not unambiguously show which classification maps to Direct Sales Leads, TQL, or both.",
+      "Several bracket-and-proximity relationships have no arrow labels. Connections described as “inferred” record the apparent layout rather than a stated semantic label.",
+      "The Success Rate and business-value metric boxes are positioned beside the win outcomes without explicit connecting lines, so no specific source-to-metric connection is asserted."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

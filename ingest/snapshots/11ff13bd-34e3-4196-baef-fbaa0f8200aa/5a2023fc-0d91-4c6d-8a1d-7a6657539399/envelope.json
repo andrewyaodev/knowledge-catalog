@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:11ff13bd-34e3-4196-baef-fbaa0f8200aa",
+  "source_version_id": "source-version:5a2023fc-0d91-4c6d-8a1d-7a6657539399",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DACL\\Gaming-&-Devices-%2D-Modern-Life-Advocate-Competency-Level.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DACL\\Gaming-&-Devices-%2D-Modern-Life-Advocate-Competency-Level.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Gaming-&-Devices-%2D-Modern-Life-Advocate-Competency-Level.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 7883,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:38.245Z",
+    "raw_sha256": "4b55f960d1a148fc74ffc4a262351842c6b57ac2ce87057838b9c04c84a10694"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:38.296Z",
+    "markdown_sha256": "d7c61a104e4604277270122a4de3cdc77b98be7f84e00f18d3f9e1d8b9232f57",
+    "normalized_text_sha256": "21e92d323962332ece40cf8e2b953ac9539b603e0c390a452b28cf8832b79ef5",
+    "near_duplicate_fingerprint": "simhash64:v1:6b4171196f7f9ed9",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Gaming-&-Devices---Modern-Life-Advocate-Competency-Level\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

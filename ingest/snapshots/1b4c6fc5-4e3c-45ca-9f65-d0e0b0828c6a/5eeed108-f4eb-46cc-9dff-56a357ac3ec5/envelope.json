@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:1b4c6fc5-4e3c-45ca-9f65-d0e0b0828c6a",
+  "source_version_id": "source-version:5eeed108-f4eb-46cc-9dff-56a357ac3ec5",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Dev-&-Learning.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Dev-&-Learning.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Dev-&-Learning.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 0,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:18.570Z",
+    "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:18.588Z",
+    "markdown_sha256": "d0ca4bfac4da188e23fc4bb1832b3f21fcd569067a6fb7213ae73b3a21298157",
+    "normalized_text_sha256": "ee37e3ecf381b36da7b36d69274da0627da4fd5a63a8b8720cd75fee71c64ead",
+    "near_duplicate_fingerprint": "simhash64:v1:a36021d89a408480",
+    "summary": "Full-fidelity conversion record for the empty Wiki page \"Dev-&-Learning\".",
+    "warnings": [],
+    "uncertainties": [
+      "The source Wiki page contains no body content."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:51bc7be5-3e19-43f5-8bd4-163ed0d2c632",
+  "domain_id": "consumer-presales",
+  "section": "concepts",
+  "knowledge_id": "consumer-presales:overview",
+  "source_reference_knowledge_ids": [
+    "source:f9db7c98-8d32-4436-b61c-20f664b8a1de"
+  ],
+  "source_version_ids": [
+    "source-version:a977004e-afda-4f8e-a007-76277124407d"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The source does not define the abbreviations DP or IRC beyond their stated reporting use."
+  ],
+  "owner": "Jack Constant",
+  "reviewer_group": [
+    "Jake Le",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T11:12:19.771Z"
+}

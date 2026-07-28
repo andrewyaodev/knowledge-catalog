@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:b1fef8f9-4ae7-41ea-9da3-c02da70e0ee6",
+  "source_version_id": "source-version:adb9c638-2168-47bb-ab13-95625e5b585a",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\==image_0==-3c33a3eb-e971-4a2c-bda1-a1e4b2b8df52.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\==image_0==-3c33a3eb-e971-4a2c-bda1-a1e4b2b8df52.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "==image_0==-3c33a3eb-e971-4a2c-bda1-a1e4b2b8df52.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 105922,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:56:06.699Z",
+    "raw_sha256": "849fc454160de7817f86d6f3c4abbb0b7d5a82fe4f40826d512bc69a7a4b76ee"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:56:06.727Z",
+    "markdown_sha256": "16876df91dbf7e7147e3261a875f91afc14d360f624ed8758532c7205f56493f",
+    "normalized_text_sha256": "c5af5e6434f81ab12b823421d38514066c1476d3add28421b9f63f79e85e4586",
+    "near_duplicate_fingerprint": "simhash64:v1:66f4141789c6c3db",
+    "summary": "Image conversion preserving the five-column proactive-services matrix, service lists, outcomes, confidentiality notice, language list, and layout-based relationships.",
+    "warnings": [
+      "Area, service, and outcome relationships are based on the matrix column layout; the source contains no connecting arrows."
+    ],
+    "uncertainties": [
+      "The matrix visually associates each service and outcome with its column heading, but it does not state whether the five areas form an ordered process."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

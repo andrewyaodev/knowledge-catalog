@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:8b218856-6797-4d20-b944-726549bcc60f",
+  "source_version_id": "source-version:3eb3b13e-f7b9-425b-973b-8a90fd50349f",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\Outliers.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\Outliers.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Outliers.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 24529,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:21.125Z",
+    "raw_sha256": "28748db6a7f2a92786870daf720270116a5f859e61b384d114d9830dc60306c6"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:21.243Z",
+    "markdown_sha256": "28748db6a7f2a92786870daf720270116a5f859e61b384d114d9830dc60306c6",
+    "normalized_text_sha256": "dde99301b0a59feb9daa91bcf47c824f448d6aa7fb679d9b03887fa75ac22bc7",
+    "near_duplicate_fingerprint": "simhash64:v1:323341538f05cdd8",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"1. Outliers - Knowledge Base\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

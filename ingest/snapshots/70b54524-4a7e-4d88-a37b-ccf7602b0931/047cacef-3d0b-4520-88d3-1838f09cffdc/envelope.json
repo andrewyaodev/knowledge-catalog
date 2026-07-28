@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:70b54524-4a7e-4d88-a37b-ccf7602b0931",
+  "source_version_id": "source-version:047cacef-3d0b-4520-88d3-1838f09cffdc",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Concierge.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Concierge.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Concierge.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 3688,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:04.328Z",
+    "raw_sha256": "a883d032fec75df3356ad4a2b1d4b2927f99bf3c3475090d589e78c10571ba67"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:04.350Z",
+    "markdown_sha256": "a883d032fec75df3356ad4a2b1d4b2927f99bf3c3475090d589e78c10571ba67",
+    "normalized_text_sha256": "3e3a2675065f87342c48add3fc8c21f508ab822648d9f491f37ce2d04f9db7e1",
+    "near_duplicate_fingerprint": "simhash64:v1:7fb7220a2495c790",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"👋 Hi there! Welcome to the Concierge Wiki\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

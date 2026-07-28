@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "domain_id": "advertising-services-support",
+  "section": "concepts",
+  "knowledge_id": "advertising-services-support:identity-case-terms",
+  "source_reference_knowledge_ids": [
+    "source:da38d7a2-13cc-421b-8c47-3fb7984169a8"
+  ],
+  "source_version_ids": [
+    "source-version:6af51241-69a5-4868-819f-7bcbdf45b4de"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "CID, XID, CU, and UCG are defined only in the named advertising source context.",
+    "The evidence does not fully define Support Area Path hierarchy relationships or all Issue Resolution Classification values."
+  ],
+  "owner": "Joseph Kane",
+  "reviewer_group": [
+    "Alice Dang",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:42:48.574Z"
+}

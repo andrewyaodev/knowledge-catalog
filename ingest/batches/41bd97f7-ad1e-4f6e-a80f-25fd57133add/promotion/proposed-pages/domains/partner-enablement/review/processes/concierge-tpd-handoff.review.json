@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "domain_id": "partner-enablement",
+  "section": "processes",
+  "knowledge_id": "partner-enablement:concierge-tpd-handoff",
+  "source_reference_knowledge_ids": [
+    "source:ccebe77b-2881-413e-bbe8-f8a91f18e78a",
+    "source:41a100f8-cc01-41eb-8ef6-7ddf6e8db05a",
+    "source:36237b6d-aca0-4d61-9002-90105960e9cc"
+  ],
+  "source_version_ids": [
+    "source-version:8c556dfc-34ac-4b19-ada1-50d1cd37653b",
+    "source-version:576e2de8-0974-42c1-a723-06198d063011",
+    "source-version:5316c814-1fa7-4db8-aee9-96b250e1f703"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The evidence uses role labels such as Technical Specialist, Partner Technical Consultant, and related delivery roles inconsistently; no durable ownership or role equivalence is inferred.",
+    "Current Concierge and TP&D eligibility, benefit, advisory-hour, SLA, and access rules are time-sensitive and lack a confirmed effective date in the converted evidence.",
+    "Several image relationships are inferred from arrows, layout, and surrounding labels; their converted evidence records those uncertainties and should remain the source of truth for image-specific caveats.",
+    "The evidence does not establish a mandatory owning role, system transition, or universal handoff channel."
+  ],
+  "owner": "Vivian Luo",
+  "reviewer_group": [
+    "Vincent Hao",
+    "Sunny Tran"
+  ],
+  "proposed_at": "2026-07-28T15:43:25.545Z"
+}

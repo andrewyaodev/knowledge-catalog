@@ -1,0 +1,264 @@
+{
+  "source_id": "source:b1fef8f9-4ae7-41ea-9da3-c02da70e0ee6",
+  "source_version_id": "source-version:adb9c638-2168-47bb-ab13-95625e5b585a",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\b1fef8f9-4ae7-41ea-9da3-c02da70e0ee6\\adb9c638-2168-47bb-ab13-95625e5b585a\\converted.md",
+  "summary": "Image conversion preserving the five-column proactive-services matrix, service lists, outcomes, confidentiality notice, language list, and layout-based relationships.",
+  "warnings": [
+    "Area, service, and outcome relationships are based on the matrix column layout; the source contains no connecting arrows."
+  ],
+  "uncertainties": [
+    "The matrix visually associates each service and outcome with its column heading, but it does not state whether the five areas form an ordered process."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "PROACTIVE SERVICES powered by CSS across all Areas (9 languages*)",
+      "SERVICE",
+      "OUTCOME",
+      "Plan & Engage",
+      "Profile optimization",
+      "Everything about Microsoft AI Cloud Partner Program",
+      "Ramp up faster to Microsoft AI Cloud Partner Program and available benefits",
+      "Build Solutions",
+      "Marketplace value prop, publish and referral to ISV Success",
+      "Partner Technical Consultation",
+      "Solution Plays and solution area content",
+      "Leverage solution plays strategies to align your business with a high customer demand",
+      "Demand Gen",
+      "Training and guidance on marketing tools and strategies (DMC-Toolbox)",
+      "Increase your pipeline with propensity lists",
+      "Unlock data-driven insights and recommendations to build your deal pipeline and optimize your business strategies",
+      "Co-selling",
+      "Referral management guidance",
+      "Understand your incentives (MCI - Coop Funds)",
+      "Solution Assessment",
+      "Sell with Microsoft to drive demand for solutions, reach more customers, and shorten sales cycle",
+      "Practice Growth",
+      "Technical excellence (Solutions Partner designation attainment)",
+      "Specialization",
+      "Training and certification",
+      "Courses and webinars",
+      "Sales training resources",
+      "Strengthen your cloud practice with access to technical services and cloud experts",
+      "Microsoft Confidential—Internal Only",
+      "*Available languages: German, Spanish, Italian, French, Japanese, Chinese (simplified), Chinese (traditional), Korean, Portuguese"
+    ],
+    "nodes": [
+      "PROACTIVE SERVICES powered by CSS across all Areas (9 languages*)",
+      "Plan & Engage",
+      "Profile optimization",
+      "Everything about Microsoft AI Cloud Partner Program",
+      "Ramp up faster to Microsoft AI Cloud Partner Program and available benefits",
+      "Build Solutions",
+      "Marketplace value prop, publish and referral to ISV Success",
+      "Partner Technical Consultation",
+      "Solution Plays and solution area content",
+      "Leverage solution plays strategies to align your business with a high customer demand",
+      "Demand Gen",
+      "Training and guidance on marketing tools and strategies (DMC-Toolbox)",
+      "Increase your pipeline with propensity lists",
+      "Unlock data-driven insights and recommendations to build your deal pipeline and optimize your business strategies",
+      "Co-selling",
+      "Referral management guidance",
+      "Understand your incentives (MCI - Coop Funds)",
+      "Solution Assessment",
+      "Sell with Microsoft to drive demand for solutions, reach more customers, and shorten sales cycle",
+      "Practice Growth",
+      "Technical excellence (Solutions Partner designation attainment)",
+      "Specialization",
+      "Training and certification",
+      "Courses and webinars",
+      "Sales training resources",
+      "Strengthen your cloud practice with access to technical services and cloud experts"
+    ],
+    "connections": [
+      {
+        "from": "PROACTIVE SERVICES powered by CSS across all Areas (9 languages*)",
+        "to": "Plan & Engage",
+        "label": "area"
+      },
+      {
+        "from": "PROACTIVE SERVICES powered by CSS across all Areas (9 languages*)",
+        "to": "Build Solutions",
+        "label": "area"
+      },
+      {
+        "from": "PROACTIVE SERVICES powered by CSS across all Areas (9 languages*)",
+        "to": "Demand Gen",
+        "label": "area"
+      },
+      {
+        "from": "PROACTIVE SERVICES powered by CSS across all Areas (9 languages*)",
+        "to": "Co-selling",
+        "label": "area"
+      },
+      {
+        "from": "PROACTIVE SERVICES powered by CSS across all Areas (9 languages*)",
+        "to": "Practice Growth",
+        "label": "area"
+      },
+      {
+        "from": "Plan & Engage",
+        "to": "Profile optimization",
+        "label": "service"
+      },
+      {
+        "from": "Plan & Engage",
+        "to": "Everything about Microsoft AI Cloud Partner Program",
+        "label": "service"
+      },
+      {
+        "from": "Plan & Engage",
+        "to": "Ramp up faster to Microsoft AI Cloud Partner Program and available benefits",
+        "label": "outcome"
+      },
+      {
+        "from": "Build Solutions",
+        "to": "Marketplace value prop, publish and referral to ISV Success",
+        "label": "service"
+      },
+      {
+        "from": "Build Solutions",
+        "to": "Partner Technical Consultation",
+        "label": "service"
+      },
+      {
+        "from": "Build Solutions",
+        "to": "Solution Plays and solution area content",
+        "label": "service"
+      },
+      {
+        "from": "Build Solutions",
+        "to": "Leverage solution plays strategies to align your business with a high customer demand",
+        "label": "outcome"
+      },
+      {
+        "from": "Demand Gen",
+        "to": "Training and guidance on marketing tools and strategies (DMC-Toolbox)",
+        "label": "service"
+      },
+      {
+        "from": "Demand Gen",
+        "to": "Increase your pipeline with propensity lists",
+        "label": "service"
+      },
+      {
+        "from": "Demand Gen",
+        "to": "Unlock data-driven insights and recommendations to build your deal pipeline and optimize your business strategies",
+        "label": "outcome"
+      },
+      {
+        "from": "Co-selling",
+        "to": "Referral management guidance",
+        "label": "service"
+      },
+      {
+        "from": "Co-selling",
+        "to": "Understand your incentives (MCI - Coop Funds)",
+        "label": "service"
+      },
+      {
+        "from": "Co-selling",
+        "to": "Solution Assessment",
+        "label": "service"
+      },
+      {
+        "from": "Co-selling",
+        "to": "Sell with Microsoft to drive demand for solutions, reach more customers, and shorten sales cycle",
+        "label": "outcome"
+      },
+      {
+        "from": "Practice Growth",
+        "to": "Technical excellence (Solutions Partner designation attainment)",
+        "label": "service"
+      },
+      {
+        "from": "Practice Growth",
+        "to": "Specialization",
+        "label": "service"
+      },
+      {
+        "from": "Practice Growth",
+        "to": "Training and certification",
+        "label": "service"
+      },
+      {
+        "from": "Practice Growth",
+        "to": "Courses and webinars",
+        "label": "service"
+      },
+      {
+        "from": "Practice Growth",
+        "to": "Sales training resources",
+        "label": "service"
+      },
+      {
+        "from": "Practice Growth",
+        "to": "Strengthen your cloud practice with access to technical services and cloud experts",
+        "label": "outcome"
+      }
+    ],
+    "groups": [
+      {
+        "name": "Plan & Engage",
+        "members": [
+          "Profile optimization",
+          "Everything about Microsoft AI Cloud Partner Program",
+          "Ramp up faster to Microsoft AI Cloud Partner Program and available benefits"
+        ]
+      },
+      {
+        "name": "Build Solutions",
+        "members": [
+          "Marketplace value prop, publish and referral to ISV Success",
+          "Partner Technical Consultation",
+          "Solution Plays and solution area content",
+          "Leverage solution plays strategies to align your business with a high customer demand"
+        ]
+      },
+      {
+        "name": "Demand Gen",
+        "members": [
+          "Training and guidance on marketing tools and strategies (DMC-Toolbox)",
+          "Increase your pipeline with propensity lists",
+          "Unlock data-driven insights and recommendations to build your deal pipeline and optimize your business strategies"
+        ]
+      },
+      {
+        "name": "Co-selling",
+        "members": [
+          "Referral management guidance",
+          "Understand your incentives (MCI - Coop Funds)",
+          "Solution Assessment",
+          "Sell with Microsoft to drive demand for solutions, reach more customers, and shorten sales cycle"
+        ]
+      },
+      {
+        "name": "Practice Growth",
+        "members": [
+          "Technical excellence (Solutions Partner designation attainment)",
+          "Specialization",
+          "Training and certification",
+          "Courses and webinars",
+          "Sales training resources",
+          "Strengthen your cloud practice with access to technical services and cloud experts"
+        ]
+      },
+      {
+        "name": "Available languages",
+        "members": [
+          "German",
+          "Spanish",
+          "Italian",
+          "French",
+          "Japanese",
+          "Chinese (simplified)",
+          "Chinese (traditional)",
+          "Korean",
+          "Portuguese"
+        ]
+      }
+    ]
+  }
+}

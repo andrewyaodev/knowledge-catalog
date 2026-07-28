@@ -1,0 +1,150 @@
+{
+  "source_id": "source:c35eb4bd-d8be-4db7-948a-402bc28f1de1",
+  "source_version_id": "source-version:1bf57241-4bdb-4012-b8b4-c8616f51a5c1",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\c35eb4bd-d8be-4db7-948a-402bc28f1de1\\1bf57241-4bdb-4012-b8b4-c8616f51a5c1\\converted.md",
+  "summary": "A governed transcription of a simplified customer-support journey from initial need through digital or expert entry channels, Tier 1 and Tier 2 advocates, engineering support, and survey.",
+  "warnings": [
+    "All connections are unlabeled and therefore record visible sequence or branching only."
+  ],
+  "uncertainties": [
+    "The arrows are unlabeled, so the diagram shows sequence and convergence but does not state conditions, ownership, or whether every step is mandatory.",
+    "“etc” is visible in the online-destinations node; no additional destinations are named."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "CUSTOMER JOURNEY",
+      "Simplified flow",
+      "Support/Info needed",
+      "Support page",
+      "Support page/ Product Page/ Facebook / Community Forum / Help Center/ etc",
+      "Chat/Call",
+      "Virtual Agent",
+      "Contact Expert",
+      "Appointment / Chat / Call",
+      "Human Advocate 1 (Tier 1)",
+      "Human Advocate 2 (Tier 2)",
+      "Engineering support",
+      "Survey"
+    ],
+    "nodes": [
+      "Support/Info needed",
+      "Support page",
+      "Support page/ Product Page/ Facebook / Community Forum / Help Center/ etc",
+      "Chat/Call",
+      "Virtual Agent",
+      "Contact Expert",
+      "Appointment / Chat / Call",
+      "Human Advocate 1 (Tier 1)",
+      "Human Advocate 2 (Tier 2)",
+      "Engineering support",
+      "Survey"
+    ],
+    "connections": [
+      {
+        "from": "Support/Info needed",
+        "to": "Support page",
+        "label": "unlabeled branch"
+      },
+      {
+        "from": "Support/Info needed",
+        "to": "Virtual Agent",
+        "label": "unlabeled branch"
+      },
+      {
+        "from": "Support/Info needed",
+        "to": "Contact Expert",
+        "label": "unlabeled branch"
+      },
+      {
+        "from": "Support page",
+        "to": "Support page/ Product Page/ Facebook / Community Forum / Help Center/ etc",
+        "label": "unlabeled branch"
+      },
+      {
+        "from": "Support page",
+        "to": "Human Advocate 1 (Tier 1)",
+        "label": "direct unlabeled route"
+      },
+      {
+        "from": "Support page/ Product Page/ Facebook / Community Forum / Help Center/ etc",
+        "to": "Chat/Call",
+        "label": "unlabeled arrow"
+      },
+      {
+        "from": "Chat/Call",
+        "to": "Human Advocate 1 (Tier 1)",
+        "label": "unlabeled route"
+      },
+      {
+        "from": "Virtual Agent",
+        "to": "Human Advocate 1 (Tier 1)",
+        "label": "unlabeled arrow"
+      },
+      {
+        "from": "Contact Expert",
+        "to": "Appointment / Chat / Call",
+        "label": "unlabeled arrow"
+      },
+      {
+        "from": "Appointment / Chat / Call",
+        "to": "Human Advocate 1 (Tier 1)",
+        "label": "unlabeled route"
+      },
+      {
+        "from": "Human Advocate 1 (Tier 1)",
+        "to": "Human Advocate 2 (Tier 2)",
+        "label": "unlabeled arrow"
+      },
+      {
+        "from": "Human Advocate 2 (Tier 2)",
+        "to": "Engineering support",
+        "label": "unlabeled arrow"
+      },
+      {
+        "from": "Engineering support",
+        "to": "Survey",
+        "label": "unlabeled arrow"
+      }
+    ],
+    "groups": [
+      {
+        "name": "Initial support channels",
+        "members": [
+          "Support page",
+          "Virtual Agent",
+          "Contact Expert"
+        ]
+      },
+      {
+        "name": "Support-page assisted route",
+        "members": [
+          "Support page/ Product Page/ Facebook / Community Forum / Help Center/ etc",
+          "Chat/Call"
+        ]
+      },
+      {
+        "name": "Expert-assisted route",
+        "members": [
+          "Contact Expert",
+          "Appointment / Chat / Call"
+        ]
+      },
+      {
+        "name": "Human escalation chain",
+        "members": [
+          "Human Advocate 1 (Tier 1)",
+          "Human Advocate 2 (Tier 2)",
+          "Engineering support"
+        ]
+      },
+      {
+        "name": "Journey completion",
+        "members": [
+          "Survey"
+        ]
+      }
+    ]
+  }
+}

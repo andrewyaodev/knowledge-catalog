@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:6a36a399-9961-4c5f-a696-2abb9f06dc5a",
+  "source_version_id": "source-version:8a2146b2-55e5-447a-aae6-47d7d70a0e15",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\TP&D\\FAQ.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\TP&D\\FAQ.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "FAQ.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 2929,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:34.689Z",
+    "raw_sha256": "3a47f8850ad699843facaee30ca66a03b8465da9b8e97a9b27e5c7626de3a868"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:34.744Z",
+    "markdown_sha256": "3a47f8850ad699843facaee30ca66a03b8465da9b8e97a9b27e5c7626de3a868",
+    "normalized_text_sha256": "50094bb16fa689889148cfadfab6a16284ea2f413f6689c579a8a878f1fb2047",
+    "near_duplicate_fingerprint": "simhash64:v1:1adf305bc9f59f8f",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"FAQ\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

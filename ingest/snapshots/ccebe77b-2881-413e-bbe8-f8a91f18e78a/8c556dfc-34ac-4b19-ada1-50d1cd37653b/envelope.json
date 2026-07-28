@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:ccebe77b-2881-413e-bbe8-f8a91f18e78a",
+  "source_version_id": "source-version:8c556dfc-34ac-4b19-ada1-50d1cd37653b",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Concierge\\LOB-Overview-and-Business-Context\\Comparison-%2D-Concierge-and-TP&D.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Concierge\\LOB-Overview-and-Business-Context\\Comparison-%2D-Concierge-and-TP&D.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Comparison-%2D-Concierge-and-TP&D.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 7031,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:15.049Z",
+    "raw_sha256": "c2874c8f565186a9682f17e37a7440951c588febe9cf6fe7cc8bc686b699a946"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:15.111Z",
+    "markdown_sha256": "a99c6ae192b48a53aa5150da643ad1346ac12c13b49d8a717111f1e5dc43af96",
+    "normalized_text_sha256": "b47c48386f83b117c21d9550172a7bb0d928945940e234e4cdd9360afe05bf8b",
+    "near_duplicate_fingerprint": "simhash64:v1:bab7311b82c59fc9",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Comparison---Concierge-and-TP&D\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

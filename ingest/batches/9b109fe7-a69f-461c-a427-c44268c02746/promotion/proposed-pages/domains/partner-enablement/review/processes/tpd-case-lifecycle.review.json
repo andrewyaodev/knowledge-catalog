@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "domain_id": "partner-enablement",
+  "section": "processes",
+  "knowledge_id": "partner-enablement:tpd-case-lifecycle",
+  "source_reference_knowledge_ids": [
+    "source:d250a55d-dddf-4149-b6ce-bc7b5af8ff20",
+    "source:f08b4065-0d3b-4108-b601-2b281295a194"
+  ],
+  "source_version_ids": [
+    "source-version:17fddd7d-beff-4bf3-a5f2-32b6fe740f85",
+    "source-version:45c9066a-6689-4bb1-9e53-60f72840a495"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The evidence uses role labels such as Technical Specialist, Partner Technical Consultant, and related delivery roles inconsistently; no durable ownership or role equivalence is inferred.",
+    "Current Concierge and TP&D eligibility, benefit, advisory-hour, SLA, and access rules are time-sensitive and lack a confirmed effective date in the converted evidence.",
+    "Several image relationships are inferred from arrows, layout, and surrounding labels; their converted evidence records those uncertainties and should remain the source of truth for image-specific caveats.",
+    "Exact aging, reassignment, and escalation thresholds are not established as universal rules."
+  ],
+  "owner": "Vivian Luo",
+  "reviewer_group": [
+    "Vincent Hao",
+    "Sunny Tran"
+  ],
+  "proposed_at": "2026-07-28T15:43:33.102Z"
+}

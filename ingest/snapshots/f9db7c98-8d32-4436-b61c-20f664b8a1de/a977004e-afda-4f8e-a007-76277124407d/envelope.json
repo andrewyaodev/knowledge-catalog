@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:f9db7c98-8d32-4436-b61c-20f664b8a1de",
+  "source_version_id": "source-version:a977004e-afda-4f8e-a007-76277124407d",
+  "ingest_id": "ingest:51bc7be5-3e19-43f5-8bd4-163ed0d2c632",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DPresales\\Consumer-Presales​.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DPresales\\Consumer-Presales​.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Consumer-Presales​.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 9196,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T11:07:29.949Z",
+    "raw_sha256": "221dcc3898362697afe1a5bbee786fe493a52f0b5cecc88757db0cc1ba43023d"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T11:07:29.991Z",
+    "markdown_sha256": "319d3276de5cc3b4cd4909d01f888a8d92549d3fd2439a6fd00b9ab36174a951",
+    "normalized_text_sha256": "be5486f7464c4785bc4e2137aba7415e7c6e4ef6600bd1d7ab86ee504f50481c",
+    "near_duplicate_fingerprint": "simhash64:v1:bb77554fefcc9c18",
+    "summary": "Consumer Presales business context covering customer interaction, assisted purchasing and fortification, POBO, escalation and transfer, metric definitions, and the source report inventory.",
+    "warnings": [],
+    "uncertainties": [
+      "The source does not identify accountable owners or authorized domain reviewers.",
+      "The source does not define the abbreviations DP, DSS, or FT4 beyond naming the responsible teams."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

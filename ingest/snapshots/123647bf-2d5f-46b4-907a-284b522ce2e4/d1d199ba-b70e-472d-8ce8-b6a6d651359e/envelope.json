@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:123647bf-2d5f-46b4-907a-284b522ce2e4",
+  "source_version_id": "source-version:d1d199ba-b70e-472d-8ce8-b6a6d651359e",
+  "ingest_id": "ingest:f0535f91-9fe0-47f9-bcdf-59b9e8928a16",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\MAST_org.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\MAST_org.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "MAST_org.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 47403,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:57:44.294Z",
+    "raw_sha256": "5b500ec02ff1b08baa363a3463b99b8c35420e47fb93f17f8c7c6f1e746197b5"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:57:44.304Z",
+    "markdown_sha256": "09bcbce8da9de34ce8879f4404448b504578e08436609d8e2a8ec6db88c35023",
+    "normalized_text_sha256": "5585046b9a8149116b15770acf2647329e8a28cd348ca9ccea0c4ba203db3928",
+    "near_duplicate_fingerprint": "simhash64:v1:a616011be7e59619",
+    "summary": "A stair-step organization chain connecting CE&S, CSS, MSS, PACE, and MAST, with the expanded function or organization text shown beside each acronym.",
+    "warnings": [],
+    "uncertainties": [
+      "“CPE” is visible as an acronym in the CE&S description, but the image does not expand it.",
+      "The arrows establish a directed sequence, but the image does not explicitly label the formal relationship represented by that sequence."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:2c556ba9-a7d1-436f-bbbc-40a9a9cdceec",
+  "source_version_id": "source-version:28c5707e-fc3c-4e82-9019-dad919853379",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DAdvertising.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DAdvertising.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "PACE%2DAdvertising.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 0,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:45.129Z",
+    "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:45.141Z",
+    "markdown_sha256": "97f8dae544fb32fcac2d203dd4a3443f1e050edee331bf8eafb8a1fc620bef44",
+    "normalized_text_sha256": "204b225d1bc20a35e060b0f3d667619062c3ff91c2bf594ca99a6ea1b7d16d10",
+    "near_duplicate_fingerprint": "simhash64:v1:136021dc9c608490",
+    "summary": "Full-fidelity conversion record for the empty Wiki page \"PACE-Advertising\".",
+    "warnings": [],
+    "uncertainties": [
+      "The source Wiki page contains no body content."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:b127f226-e3da-45a2-9295-6d1d7e18cc66",
+  "source_version_id": "source-version:40f097ba-5aaf-42fb-8d02-d6bc7382ee56",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Concierge\\Business-Flow.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Concierge\\Business-Flow.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Business-Flow.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 10503,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:06.161Z",
+    "raw_sha256": "a052c66566787fa786d89ac586cc7b82d7ddf7b39c9bad527775f47b82546766"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:06.220Z",
+    "markdown_sha256": "4daea25d2601a8fd9069efcb6d935b8449eff53b4aab1b6bb740655fc30b07ef",
+    "normalized_text_sha256": "4fc708e5152091a22db9e2ab081f7fabf708c0190801e9b8008bde6e734e7d41",
+    "near_duplicate_fingerprint": "simhash64:v1:b9772539df05df8a",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Business-Flow\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

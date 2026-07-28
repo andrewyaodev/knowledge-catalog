@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:a602bffe-15f9-424a-9774-04f1a62daf3b",
+  "source_version_id": "source-version:8a6d367b-d451-4396-ae41-2166e8e2aa2c",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DConsumer-Postsales\\LSS-%2D-GDS.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DConsumer-Postsales\\LSS-%2D-GDS.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "LSS-%2D-GDS.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 5869,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:19:16.122Z",
+    "raw_sha256": "54b93a63b39a48d9477c4cd979cb83af5030b79ebbea52563464af69f3cabdba"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:19:16.148Z",
+    "markdown_sha256": "54b93a63b39a48d9477c4cd979cb83af5030b79ebbea52563464af69f3cabdba",
+    "normalized_text_sha256": "2581a849807cce6d59942d653662a15a937b0b44efc88ca17a64d9f79cd56cd0",
+    "near_duplicate_fingerprint": "simhash64:v1:7205114b8f0ecb9b",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Gaming Devices & Surface (GDS) Reporting\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "modern-work-support-operations",
+  "section": "concepts",
+  "knowledge_id": "modern-work-support-operations:overview",
+  "source_reference_knowledge_ids": [
+    "source:c44b6cea-e4fb-4c36-8754-ffb233660b2f",
+    "source:4300db56-dabf-4df1-b866-7050a2f19e6a",
+    "source:99ea2402-efc3-438f-a41d-a5c00d1d2890",
+    "source:97ab9174-20d0-4b6a-a159-f4d2cbccc9ab"
+  ],
+  "source_version_ids": [
+    "source-version:0bc37898-140c-4c5b-94d7-bf9199985df6",
+    "source-version:af1d245b-e593-49a5-8519-a453eb708d30",
+    "source-version:64fe1d53-54c7-415f-bb9e-1bf8547357a5",
+    "source-version:94064e70-3008-4169-bdb6-42e537a19c03"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "DfM and LSS have inconsistent expansions across the corpus and are not expanded as authoritative terms here.",
+    "Several sources mix business descriptions with report metadata and inferred implementation semantics; only supported business meaning is retained.",
+    "The boundary for any governed inclusion of Consumer support data remains undefined."
+  ],
+  "owner": "Sanatan Sanadhya",
+  "reviewer_group": [
+    "Kaylin Ly",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:43:18.758Z"
+}

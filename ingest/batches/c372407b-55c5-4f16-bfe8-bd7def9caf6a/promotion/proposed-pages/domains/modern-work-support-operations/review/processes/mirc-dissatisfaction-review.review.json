@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "modern-work-support-operations",
+  "section": "processes",
+  "knowledge_id": "modern-work-support-operations:mirc-dissatisfaction-review",
+  "source_reference_knowledge_ids": [
+    "source:f839ab5c-3497-400a-bedd-ef970abcf877"
+  ],
+  "source_version_ids": [
+    "source-version:1f3fccb8-1766-4e10-a196-1f4c86ed3a1c"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "MIRC is described as reviewing ratings 1-2 and 3-4, while the documented report filter excludes rating 1; the evidence does not resolve whether this is policy, configuration, or a defect.",
+    "CVR has conflicting meanings elsewhere in the corpus and is not defined here."
+  ],
+  "owner": "Sanatan Sanadhya",
+  "reviewer_group": [
+    "Kaylin Ly",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:43:17.215Z"
+}

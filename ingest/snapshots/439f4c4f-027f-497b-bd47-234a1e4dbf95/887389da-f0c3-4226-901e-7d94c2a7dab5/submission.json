@@ -1,0 +1,285 @@
+{
+  "source_id": "source:439f4c4f-027f-497b-bd47-234a1e4dbf95",
+  "source_version_id": "source-version:887389da-f0c3-4226-901e-7d94c2a7dab5",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\439f4c4f-027f-497b-bd47-234a1e4dbf95\\887389da-f0c3-4226-901e-7d94c2a7dab5\\converted.md",
+  "summary": "Image conversion preserving the Advertiser Reporting Hub title, intake and resource links, five report categories, all visible report names, and layout-based relationship uncertainties.",
+  "warnings": [
+    "The screenshot preserves link labels but does not expose the underlying hyperlink target URLs."
+  ],
+  "uncertainties": [
+    "Category-to-report relationships are inferred from the five-column spatial layout; the screenshot uses lists rather than explicit connectors.",
+    "“(Internal)” appears directly beneath “CAPS Advertiser Impact Reporting” and is interpreted as a qualifier of that report.",
+    "The photographs and small icons appear decorative or categorical, but the source does not define their semantics."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "MSS COE | Advertiser Reporting Hub",
+      "Use this link to submit a bug, request a new report, a modification to an existing report, or custom analysis: MSS Data & Analytics Center of Excellence Intake Form",
+      "Link for Ads Data Dictionary",
+      "Link for Ads Data Flow",
+      "Link for BI Onboarding Guide",
+      "Cross Function",
+      "CAPS Advertiser Exec Scorecard",
+      "Astro CAPS MBR - Advertiser",
+      "CAPS Advertiser - Quick Start Report UDP",
+      "CAPS Advertiser Survey Report UDP",
+      "Frontline Services",
+      "CAPS Advertiser Ticket Dashboard",
+      "CAPS MAST Service Treatment Insights Dashboard",
+      "MAST Frontline Services Opportunity Management Reporting",
+      "CAPS MAST Service Treatment Status Report",
+      "MAST Frontline Services Opportunity Management Reporting DP",
+      "MAST Acquisition Enablement Report",
+      "MAST Throughput Frontline Services Report",
+      "Advertising Support",
+      "CAPS Advertiser Achieve More Dashboard",
+      "CAPS Advertiser Ticket Dashboard",
+      "CAPS Advertiser IR Dashboard",
+      "MAST MAP Copilot Report",
+      "Backoffice",
+      "CAPS Advertiser AES Dashboard UDP",
+      "Connected Telemetry",
+      "CAPS Advertiser Bulk CID Monitoring",
+      "CAPS Advertiser Impact Reporting (Internal)",
+      "CAPS Advertiser Self Help Reporting",
+      "CAPS Advertiser ROI Reporting"
+    ],
+    "nodes": [
+      "MSS COE | Advertiser Reporting Hub",
+      "MSS Data & Analytics Center of Excellence Intake Form",
+      "Link for Ads Data Dictionary",
+      "Link for Ads Data Flow",
+      "Link for BI Onboarding Guide",
+      "Cross Function",
+      "CAPS Advertiser Exec Scorecard",
+      "Astro CAPS MBR - Advertiser",
+      "CAPS Advertiser - Quick Start Report UDP",
+      "CAPS Advertiser Survey Report UDP",
+      "Frontline Services",
+      "CAPS Advertiser Ticket Dashboard",
+      "CAPS MAST Service Treatment Insights Dashboard",
+      "MAST Frontline Services Opportunity Management Reporting",
+      "CAPS MAST Service Treatment Status Report",
+      "MAST Frontline Services Opportunity Management Reporting DP",
+      "MAST Acquisition Enablement Report",
+      "MAST Throughput Frontline Services Report",
+      "Advertising Support",
+      "CAPS Advertiser Achieve More Dashboard",
+      "CAPS Advertiser Ticket Dashboard",
+      "CAPS Advertiser IR Dashboard",
+      "MAST MAP Copilot Report",
+      "Backoffice",
+      "CAPS Advertiser AES Dashboard UDP",
+      "Connected Telemetry",
+      "CAPS Advertiser Bulk CID Monitoring",
+      "CAPS Advertiser Impact Reporting (Internal)",
+      "CAPS Advertiser Self Help Reporting",
+      "CAPS Advertiser ROI Reporting"
+    ],
+    "connections": [
+      {
+        "from": "MSS COE | Advertiser Reporting Hub",
+        "to": "MSS Data & Analytics Center of Excellence Intake Form",
+        "label": "submission link"
+      },
+      {
+        "from": "MSS COE | Advertiser Reporting Hub",
+        "to": "Link for Ads Data Dictionary",
+        "label": "resource link"
+      },
+      {
+        "from": "MSS COE | Advertiser Reporting Hub",
+        "to": "Link for Ads Data Flow",
+        "label": "resource link"
+      },
+      {
+        "from": "MSS COE | Advertiser Reporting Hub",
+        "to": "Link for BI Onboarding Guide",
+        "label": "resource link"
+      },
+      {
+        "from": "MSS COE | Advertiser Reporting Hub",
+        "to": "Cross Function",
+        "label": "report category"
+      },
+      {
+        "from": "MSS COE | Advertiser Reporting Hub",
+        "to": "Frontline Services",
+        "label": "report category"
+      },
+      {
+        "from": "MSS COE | Advertiser Reporting Hub",
+        "to": "Advertising Support",
+        "label": "report category"
+      },
+      {
+        "from": "MSS COE | Advertiser Reporting Hub",
+        "to": "Backoffice",
+        "label": "report category"
+      },
+      {
+        "from": "MSS COE | Advertiser Reporting Hub",
+        "to": "Connected Telemetry",
+        "label": "report category"
+      },
+      {
+        "from": "Cross Function",
+        "to": "CAPS Advertiser Exec Scorecard",
+        "label": "listed report"
+      },
+      {
+        "from": "Cross Function",
+        "to": "Astro CAPS MBR - Advertiser",
+        "label": "listed report"
+      },
+      {
+        "from": "Cross Function",
+        "to": "CAPS Advertiser - Quick Start Report UDP",
+        "label": "listed report"
+      },
+      {
+        "from": "Cross Function",
+        "to": "CAPS Advertiser Survey Report UDP",
+        "label": "listed report"
+      },
+      {
+        "from": "Frontline Services",
+        "to": "CAPS Advertiser Ticket Dashboard",
+        "label": "listed report"
+      },
+      {
+        "from": "Frontline Services",
+        "to": "CAPS MAST Service Treatment Insights Dashboard",
+        "label": "listed report"
+      },
+      {
+        "from": "Frontline Services",
+        "to": "MAST Frontline Services Opportunity Management Reporting",
+        "label": "listed report"
+      },
+      {
+        "from": "Frontline Services",
+        "to": "CAPS MAST Service Treatment Status Report",
+        "label": "listed report"
+      },
+      {
+        "from": "Frontline Services",
+        "to": "MAST Frontline Services Opportunity Management Reporting DP",
+        "label": "listed report"
+      },
+      {
+        "from": "Frontline Services",
+        "to": "MAST Acquisition Enablement Report",
+        "label": "listed report"
+      },
+      {
+        "from": "Frontline Services",
+        "to": "MAST Throughput Frontline Services Report",
+        "label": "listed report"
+      },
+      {
+        "from": "Advertising Support",
+        "to": "CAPS Advertiser Achieve More Dashboard",
+        "label": "listed report"
+      },
+      {
+        "from": "Advertising Support",
+        "to": "CAPS Advertiser Ticket Dashboard",
+        "label": "listed report"
+      },
+      {
+        "from": "Advertising Support",
+        "to": "CAPS Advertiser IR Dashboard",
+        "label": "listed report"
+      },
+      {
+        "from": "Advertising Support",
+        "to": "MAST MAP Copilot Report",
+        "label": "listed report"
+      },
+      {
+        "from": "Backoffice",
+        "to": "CAPS Advertiser AES Dashboard UDP",
+        "label": "listed report"
+      },
+      {
+        "from": "Connected Telemetry",
+        "to": "CAPS Advertiser Bulk CID Monitoring",
+        "label": "listed report"
+      },
+      {
+        "from": "Connected Telemetry",
+        "to": "CAPS Advertiser Impact Reporting (Internal)",
+        "label": "listed report"
+      },
+      {
+        "from": "Connected Telemetry",
+        "to": "CAPS Advertiser Self Help Reporting",
+        "label": "listed report"
+      },
+      {
+        "from": "Connected Telemetry",
+        "to": "CAPS Advertiser ROI Reporting",
+        "label": "listed report"
+      }
+    ],
+    "groups": [
+      {
+        "name": "Utility resources",
+        "members": [
+          "MSS Data & Analytics Center of Excellence Intake Form",
+          "Link for Ads Data Dictionary",
+          "Link for Ads Data Flow",
+          "Link for BI Onboarding Guide"
+        ]
+      },
+      {
+        "name": "Cross Function",
+        "members": [
+          "CAPS Advertiser Exec Scorecard",
+          "Astro CAPS MBR - Advertiser",
+          "CAPS Advertiser - Quick Start Report UDP",
+          "CAPS Advertiser Survey Report UDP"
+        ]
+      },
+      {
+        "name": "Frontline Services",
+        "members": [
+          "CAPS Advertiser Ticket Dashboard",
+          "CAPS MAST Service Treatment Insights Dashboard",
+          "MAST Frontline Services Opportunity Management Reporting",
+          "CAPS MAST Service Treatment Status Report",
+          "MAST Frontline Services Opportunity Management Reporting DP",
+          "MAST Acquisition Enablement Report",
+          "MAST Throughput Frontline Services Report"
+        ]
+      },
+      {
+        "name": "Advertising Support",
+        "members": [
+          "CAPS Advertiser Achieve More Dashboard",
+          "CAPS Advertiser Ticket Dashboard",
+          "CAPS Advertiser IR Dashboard",
+          "MAST MAP Copilot Report"
+        ]
+      },
+      {
+        "name": "Backoffice",
+        "members": [
+          "CAPS Advertiser AES Dashboard UDP"
+        ]
+      },
+      {
+        "name": "Connected Telemetry",
+        "members": [
+          "CAPS Advertiser Bulk CID Monitoring",
+          "CAPS Advertiser Impact Reporting (Internal)",
+          "CAPS Advertiser Self Help Reporting",
+          "CAPS Advertiser ROI Reporting"
+        ]
+      }
+    ]
+  }
+}

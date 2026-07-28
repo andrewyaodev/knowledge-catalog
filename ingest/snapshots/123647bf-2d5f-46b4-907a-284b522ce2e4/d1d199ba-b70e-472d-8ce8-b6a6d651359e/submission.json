@@ -1,0 +1,68 @@
+{
+  "source_id": "source:123647bf-2d5f-46b4-907a-284b522ce2e4",
+  "source_version_id": "source-version:d1d199ba-b70e-472d-8ce8-b6a6d651359e",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\123647bf-2d5f-46b4-907a-284b522ce2e4\\d1d199ba-b70e-472d-8ce8-b6a6d651359e\\converted.md",
+  "summary": "A stair-step organization chain connecting CE&S, CSS, MSS, PACE, and MAST, with the expanded function or organization text shown beside each acronym.",
+  "warnings": [],
+  "uncertainties": [
+    "“CPE” is visible as an acronym in the CE&S description, but the image does not expand it.",
+    "The arrows establish a directed sequence, but the image does not explicitly label the formal relationship represented by that sequence."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "CE&S",
+      "Customer Success, Support, Enterprise Services, CPE functions",
+      "CSS",
+      "Customer Service and Support",
+      "MSS",
+      "Modern Solutions & Support",
+      "PACE",
+      "Partner, Advertising and Commerce Enablement",
+      "MAST",
+      "Microsoft Advertising Support and Services Team"
+    ],
+    "nodes": [
+      "CE&S — Customer Success, Support, Enterprise Services, CPE functions.",
+      "CSS — Customer Service and Support.",
+      "MSS — Modern Solutions & Support.",
+      "PACE — Partner, Advertising and Commerce Enablement.",
+      "MAST — Microsoft Advertising Support and Services Team."
+    ],
+    "connections": [
+      {
+        "from": "CE&S",
+        "to": "CSS",
+        "label": "directed organization-chain arrow"
+      },
+      {
+        "from": "CSS",
+        "to": "MSS",
+        "label": "directed organization-chain arrow"
+      },
+      {
+        "from": "MSS",
+        "to": "PACE",
+        "label": "directed organization-chain arrow"
+      },
+      {
+        "from": "PACE",
+        "to": "MAST",
+        "label": "directed organization-chain arrow"
+      }
+    ],
+    "groups": [
+      {
+        "name": "Organization chain",
+        "members": [
+          "CE&S",
+          "CSS",
+          "MSS",
+          "PACE",
+          "MAST"
+        ]
+      }
+    ]
+  }
+}

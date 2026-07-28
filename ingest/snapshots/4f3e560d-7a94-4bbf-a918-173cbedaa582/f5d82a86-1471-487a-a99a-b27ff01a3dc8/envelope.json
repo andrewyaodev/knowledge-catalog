@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:4f3e560d-7a94-4bbf-a918-173cbedaa582",
+  "source_version_id": "source-version:f5d82a86-1471-487a-a99a-b27ff01a3dc8",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DACL\\Save-Desk-Advocate-Performance-Level.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DACL\\Save-Desk-Advocate-Performance-Level.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Save-Desk-Advocate-Performance-Level.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 5987,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:40.603Z",
+    "raw_sha256": "b6d5dd541d9a7d16ac611834037178ff89d3eb82b9459f2263c4ad3ccf5abd8e"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:40.652Z",
+    "markdown_sha256": "b6d5dd541d9a7d16ac611834037178ff89d3eb82b9459f2263c4ad3ccf5abd8e",
+    "normalized_text_sha256": "fe8cfd91b1efd41c8b3f1b4fc83e326ea2b7b8848c211877076e2aa9a1c1fa89",
+    "near_duplicate_fingerprint": "simhash64:v1:2025d019cb65c0d9",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"1. Project / Business Line Background\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

@@ -1,0 +1,267 @@
+{
+  "source_id": "source:db829635-0727-4af2-8be0-8c942c55371e",
+  "source_version_id": "source-version:87aa087f-ea3e-4969-99cc-76040b0a8eb2",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\db829635-0727-4af2-8be0-8c942c55371e\\87aa087f-ea3e-4969-99cc-76040b0a8eb2\\converted.md",
+  "summary": "Image conversion preserving the Commercial Presales hardware funnel, direct, fulfillment and influenced paths, conversion callouts, date-win calculations, and explicit relationship uncertainties.",
+  "warnings": [
+    "Several upper conversion guide lines and arithmetic symbols are unlabeled, so only visually clear funnel arrows and explicitly qualified inferred combinations are recorded as connections."
+  ],
+  "uncertainties": [
+    "The thin guide lines around the Net Conv., DS Conv., and TQL Conv. callouts have no arrowheads or formulas; their exact numerator, denominator, and endpoint semantics are not stated.",
+    "The thick arrows and arithmetic symbols around Created Date Wins are stylized and partly overlap; combining Online Assisted Wins with DS Created Date Wins is inferred from their placement rather than an explicit formula.",
+    "Combining Online Assisted Wins with DS Closed Date Wins into (DS + Online) Closed Date Wins is inferred from the plus sign and converging arrows.",
+    "DS Committed SQOs appears in the calculation area without an unambiguous connector, so no direct relationship is asserted.",
+    "The image does not explain the behavior or category meaning of the “General” and “Conv.” controls."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "Commercial Presales - Hardware",
+      "General",
+      "Conv.",
+      "Net Conv. (Offered Queue)",
+      "DS Conv. (Offered Queue)",
+      "Net Conv. (Handled)",
+      "DS Conv. (Handled)",
+      "Net Conv. (Sales Prospects)",
+      "DS Conv. (Sales Prospects)",
+      "Created Date Wins",
+      "Online Assisted Wins",
+      "DS Committed SQOs",
+      "DS Created Date Wins",
+      "(DS + Online) Closed Date Wins",
+      "DS Closed Date Wins",
+      "Impression",
+      "Offered(Queue)",
+      "Handled",
+      "Leads",
+      "Sales Prospect",
+      "Direct Sales",
+      "Direct SQOs",
+      "Fulfillment Leads",
+      "Fulfillment SQOs",
+      "Fulfillment Closed Date Wins",
+      "TQL",
+      "Infl. Created Date SQOs",
+      "Infl. Closed Date Wins",
+      "Closed Date Wins",
+      "TQL Conv. (Sales Prospects)",
+      "TQL Conv. (Handled)",
+      "TQL Conv. (Offered Queue)"
+    ],
+    "nodes": [
+      "Commercial Presales - Hardware",
+      "General",
+      "Conv.",
+      "Net Conv. (Offered Queue)",
+      "DS Conv. (Offered Queue)",
+      "Net Conv. (Handled)",
+      "DS Conv. (Handled)",
+      "Net Conv. (Sales Prospects)",
+      "DS Conv. (Sales Prospects)",
+      "Created Date Wins",
+      "Online Assisted Wins",
+      "DS Committed SQOs",
+      "DS Created Date Wins",
+      "(DS + Online) Closed Date Wins",
+      "DS Closed Date Wins",
+      "Impression",
+      "Offered(Queue)",
+      "Handled",
+      "Leads",
+      "Sales Prospect",
+      "Direct Sales",
+      "Direct SQOs",
+      "Fulfillment Leads",
+      "Fulfillment SQOs",
+      "Fulfillment Closed Date Wins",
+      "TQL",
+      "Infl. Created Date SQOs",
+      "Infl. Closed Date Wins",
+      "Closed Date Wins",
+      "TQL Conv. (Sales Prospects)",
+      "TQL Conv. (Handled)",
+      "TQL Conv. (Offered Queue)"
+    ],
+    "connections": [
+      {
+        "from": "Impression",
+        "to": "Offered(Queue)",
+        "label": "flow arrow"
+      },
+      {
+        "from": "Offered(Queue)",
+        "to": "Handled",
+        "label": "flow arrow"
+      },
+      {
+        "from": "Handled",
+        "to": "Leads",
+        "label": "flow arrow"
+      },
+      {
+        "from": "Leads",
+        "to": "Sales Prospect",
+        "label": "brace branch"
+      },
+      {
+        "from": "Leads",
+        "to": "Fulfillment Leads",
+        "label": "brace branch"
+      },
+      {
+        "from": "Leads",
+        "to": "TQL",
+        "label": "brace branch"
+      },
+      {
+        "from": "Sales Prospect",
+        "to": "Direct Sales",
+        "label": "flow arrow"
+      },
+      {
+        "from": "Direct Sales",
+        "to": "Direct SQOs",
+        "label": "flow arrow"
+      },
+      {
+        "from": "Direct SQOs",
+        "to": "DS Closed Date Wins",
+        "label": "flow arrow"
+      },
+      {
+        "from": "Fulfillment Leads",
+        "to": "Fulfillment SQOs",
+        "label": "flow arrow"
+      },
+      {
+        "from": "Fulfillment SQOs",
+        "to": "Fulfillment Closed Date Wins",
+        "label": "flow arrow"
+      },
+      {
+        "from": "TQL",
+        "to": "Infl. Created Date SQOs",
+        "label": "flow arrow"
+      },
+      {
+        "from": "Infl. Created Date SQOs",
+        "to": "Infl. Closed Date Wins",
+        "label": "flow arrow"
+      },
+      {
+        "from": "DS Closed Date Wins",
+        "to": "Closed Date Wins",
+        "label": "brace aggregation"
+      },
+      {
+        "from": "Fulfillment Closed Date Wins",
+        "to": "Closed Date Wins",
+        "label": "brace aggregation"
+      },
+      {
+        "from": "Infl. Closed Date Wins",
+        "to": "Closed Date Wins",
+        "label": "brace aggregation"
+      },
+      {
+        "from": "Online Assisted Wins",
+        "to": "Created Date Wins",
+        "label": "combined contribution inferred from arrow and equation symbols"
+      },
+      {
+        "from": "DS Created Date Wins",
+        "to": "Created Date Wins",
+        "label": "combined contribution inferred from arrow and equation symbols"
+      },
+      {
+        "from": "Online Assisted Wins",
+        "to": "(DS + Online) Closed Date Wins",
+        "label": "combined contribution inferred from arrow and plus symbols"
+      },
+      {
+        "from": "DS Closed Date Wins",
+        "to": "(DS + Online) Closed Date Wins",
+        "label": "combined contribution inferred from arrow and plus symbols"
+      }
+    ],
+    "groups": [
+      {
+        "name": "View controls",
+        "members": [
+          "General",
+          "Conv."
+        ]
+      },
+      {
+        "name": "Core funnel",
+        "members": [
+          "Impression",
+          "Offered(Queue)",
+          "Handled",
+          "Leads"
+        ]
+      },
+      {
+        "name": "Direct-sales path",
+        "members": [
+          "Sales Prospect",
+          "Direct Sales",
+          "Direct SQOs",
+          "DS Closed Date Wins"
+        ]
+      },
+      {
+        "name": "Fulfillment path",
+        "members": [
+          "Fulfillment Leads",
+          "Fulfillment SQOs",
+          "Fulfillment Closed Date Wins"
+        ]
+      },
+      {
+        "name": "Influenced path",
+        "members": [
+          "TQL",
+          "Infl. Created Date SQOs",
+          "Infl. Closed Date Wins"
+        ]
+      },
+      {
+        "name": "Aggregated outcome",
+        "members": [
+          "DS Closed Date Wins",
+          "Fulfillment Closed Date Wins",
+          "Infl. Closed Date Wins",
+          "Closed Date Wins"
+        ]
+      },
+      {
+        "name": "Conversion callouts",
+        "members": [
+          "Net Conv. (Offered Queue)",
+          "DS Conv. (Offered Queue)",
+          "Net Conv. (Handled)",
+          "DS Conv. (Handled)",
+          "Net Conv. (Sales Prospects)",
+          "DS Conv. (Sales Prospects)",
+          "TQL Conv. (Sales Prospects)",
+          "TQL Conv. (Handled)",
+          "TQL Conv. (Offered Queue)"
+        ]
+      },
+      {
+        "name": "Date-win calculation area",
+        "members": [
+          "Created Date Wins",
+          "Online Assisted Wins",
+          "DS Committed SQOs",
+          "DS Created Date Wins",
+          "DS Closed Date Wins",
+          "(DS + Online) Closed Date Wins"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:1c225d4d-b900-4fb9-8800-443814047edc",
+  "source_version_id": "source-version:d502be28-397d-4ec4-9a0d-4ff952f6988e",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\FTE.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\FTE.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "FTE.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 29277,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:11.730Z",
+    "raw_sha256": "7899a74e917e9b7b5b57b1ac652360d5738798b74758834ce6eacd2dc0df5584"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:11.825Z",
+    "markdown_sha256": "7899a74e917e9b7b5b57b1ac652360d5738798b74758834ce6eacd2dc0df5584",
+    "normalized_text_sha256": "1f2a409d68c1b2c33337b4455dd6b87c7d12278b48ff5118fba14298180fbd0e",
+    "near_duplicate_fingerprint": "simhash64:v1:0457411b8f648d8c",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"1. FTE Dashboard - Complete Data & Report Documentation\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

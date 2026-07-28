@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "domain_id": "partner-enablement",
+  "section": "concepts",
+  "knowledge_id": "partner-enablement:partner-enablement-services",
+  "source_reference_knowledge_ids": [
+    "source:36237b6d-aca0-4d61-9002-90105960e9cc",
+    "source:41a100f8-cc01-41eb-8ef6-7ddf6e8db05a",
+    "source:b38765c5-8d3d-4401-89cd-055efd2c3ab9",
+    "source:b1fef8f9-4ae7-41ea-9da3-c02da70e0ee6",
+    "source:fa5f00e0-7e56-434a-9aa7-18729708ec26",
+    "source:1fc0d35c-e329-49f4-91aa-98dde62192aa"
+  ],
+  "source_version_ids": [
+    "source-version:5316c814-1fa7-4db8-aee9-96b250e1f703",
+    "source-version:576e2de8-0974-42c1-a723-06198d063011",
+    "source-version:24980200-e17e-431b-b025-a7655bfe2245",
+    "source-version:adb9c638-2168-47bb-ab13-95625e5b585a",
+    "source-version:d15cf52b-8bd4-44bd-b626-f99e5e7a6a58",
+    "source-version:07cc646b-554e-49e8-a406-f38b296de865"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "TP&D terminology varies among 'Technical Presales and Deployment,' 'Technical Presales & Deployment,' 'Technical Presales and Deployment Services,' and a few delivery-oriented variants; the canonical name needs confirmation.",
+    "The evidence uses role labels such as Technical Specialist, Partner Technical Consultant, and related delivery roles inconsistently; no durable ownership or role equivalence is inferred.",
+    "Internal/confidential markings on some partner service imagery may constrain reuse even when the business concepts are relevant."
+  ],
+  "owner": "Vivian Luo",
+  "reviewer_group": [
+    "Vincent Hao",
+    "Sunny Tran"
+  ],
+  "proposed_at": "2026-07-28T15:43:28.245Z"
+}

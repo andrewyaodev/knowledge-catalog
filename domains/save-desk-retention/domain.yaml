@@ -1,0 +1,11 @@
+id: save-desk-retention
+title: Save Desk Retention
+owner: Joseph Kane
+reviewers:
+  - Jordan Le
+  - Andrew Yao
+review_interval_days: 180
+summary: Business knowledge for subscription cancellation intent, retention engagement, save or loss outcomes, and post-interaction stickiness.
+synonyms:
+  - Save Desk
+  - Retention Desk

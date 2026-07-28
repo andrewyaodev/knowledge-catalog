@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:85ebd735-d18e-488a-ae79-01ebd230d059",
+  "source_version_id": "source-version:5c86224a-ae2d-4009-8b72-282edc376eba",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "PACE%2DPartner.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 3,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:01.771Z",
+    "raw_sha256": "03626549a59abf648ee59163b3b8acbf66c36513cb1e76d6e277bc044c926e30"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:01.793Z",
+    "markdown_sha256": "260d1a46ff9e7ed9e35a6732402b54e4220c8ab92c0206d6afc7f91446f8a64d",
+    "normalized_text_sha256": "2cdb693d8817ce99da1f6e40e9e536c87c4aa374084492bcbd08753098fffb3f",
+    "near_duplicate_fingerprint": "simhash64:v1:59be60c4a895a7c3",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"PACE-Partner\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

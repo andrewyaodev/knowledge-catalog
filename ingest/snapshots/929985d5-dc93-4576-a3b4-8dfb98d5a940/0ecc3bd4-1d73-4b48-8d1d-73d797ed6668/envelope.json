@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:929985d5-dc93-4576-a3b4-8dfb98d5a940",
+  "source_version_id": "source-version:0ecc3bd4-1d73-4b48-8d1d-73d797ed6668",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\image-92f8d740-16ca-4763-95c8-cfc3d909142b.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\image-92f8d740-16ca-4763-95c8-cfc3d909142b.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "image-92f8d740-16ca-4763-95c8-cfc3d909142b.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 291139,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:57:37.315Z",
+    "raw_sha256": "aaba8211b9628490b476b172d49b7afff489825925e1104b9ed53816b86c991b"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:57:37.339Z",
+    "markdown_sha256": "1376a4483f7278297f5189b1ffb2c47152ec5bbc637b9cb794cc9311be80489b",
+    "normalized_text_sha256": "7eaf38f9b83b77a93192a324ffd0a439fde900462fa6a3056286cf2fe3158126",
+    "near_duplicate_fingerprint": "simhash64:v1:dff3609aa3c5c7cc",
+    "summary": "A Microsoft AI Cloud Partner Program Concierge diagram showing journey entry, specialist analysis, four partner phases, customizable services, a multi-week timeline, and reactivation.",
+    "warnings": [],
+    "uncertainties": [
+      "“Specialization (Q1)” and “Cosell Ready” are transcribed as they appear; their small type makes the parenthetical and capitalization less certain than the surrounding text.",
+      "The arrows explicitly show the broad flow, but exact scheduling of individual Concierge services within Weeks 1–5 is not mapped in the image."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

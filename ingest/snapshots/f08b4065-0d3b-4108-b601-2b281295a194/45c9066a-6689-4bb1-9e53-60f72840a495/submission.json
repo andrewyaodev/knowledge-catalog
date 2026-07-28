@@ -1,0 +1,182 @@
+{
+  "source_id": "source:f08b4065-0d3b-4108-b601-2b281295a194",
+  "source_version_id": "source-version:45c9066a-6689-4bb1-9e53-60f72840a495",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\f08b4065-0d3b-4108-b601-2b281295a194\\45c9066a-6689-4bb1-9e53-60f72840a495\\converted.md",
+  "summary": "A six-phase case-management lifecycle detailing Duty Manager and PTC actions, cross-phase activities, manager actions, and named owners for phases plus survey and reporting.",
+  "warnings": [],
+  "uncertainties": [
+    "“TCF” and “PTC” are visible acronyms, but the image does not expand them.",
+    "Survey and Reporting are numbered 7 and 8 in the Phase Owners panel, although the main lifecycle arrow contains only six phases; their exact status as phases or post-lifecycle responsibilities is not explained.",
+    "“Common Actions on All Phases” and “PTC Specific Actions on All Phases” explicitly say they apply to all phases; their connections to every phase are represented conceptually because the image does not draw individual arrows."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "Case Management Lifecycle",
+      "1 Intake",
+      "Duty Manager Actions:",
+      "Online submission.",
+      "Email.",
+      "Internal online submission.",
+      "2 Entitlement",
+      "Duty Manager Actions:",
+      "Validate eligibility for submission.",
+      "3 Validation",
+      "Duty Manager Actions:",
+      "Identify scope eligibility for a case.",
+      "4 Assignment",
+      "Duty Manager Actions:",
+      "Resource Identification/Assignment.",
+      "Case matching.",
+      "SLAs.",
+      "Language translation.",
+      "PTC Actions:",
+      "Case acceptance.",
+      "Email notification.",
+      "5 Fulfillment",
+      "PTC Actions:",
+      "Conduct TCF Activities",
+      "Scoping",
+      "Research",
+      "Delivery",
+      "Follow-up",
+      "Search for Similar Cases",
+      "Search for KB Articles",
+      "Track Partner communications",
+      "6 Closure",
+      "PTC Actions:",
+      "Surveys.",
+      "Case resolution data fields.",
+      "Common Actions on All Phases:",
+      "Security.",
+      "Data migration.",
+      "Reporting.",
+      "Compliance.",
+      "Tech consult stages.",
+      "View cleanup/retract unnecessary fields.",
+      "PTC Specific Actions on All Phases:",
+      "Email templates.",
+      "KB articles.",
+      "PTC Manager Actions:",
+      "Create a custom team view",
+      "Find PTC with specific knowledge",
+      "Create a view",
+      "Phase Owners:",
+      "1. Intake: Prathibha Maheshwari B R",
+      "2. Entitlement: Kon Hang leong",
+      "3. Validation: Kon Hang leong",
+      "4. Assignment: Prathibha Maheshwari B R",
+      "5. Fulfillment: Michael Weber",
+      "6. Closure: Michael Weber",
+      "7. Survey: Prathibha",
+      "8. Reporting: Peter Fischer"
+    ],
+    "nodes": [
+      "Intake — Duty Manager receives online submission, email, or internal online submission.",
+      "Entitlement — Duty Manager validates eligibility for submission.",
+      "Validation — Duty Manager identifies scope eligibility for a case.",
+      "Assignment — Duty Manager handles resource identification or assignment, case matching, SLAs, and language translation; PTC handles case acceptance and email notification.",
+      "Fulfillment — PTC conducts TCF activities (Scoping, Research, Delivery, and Follow-up), searches for similar cases and KB articles, and tracks partner communications.",
+      "Closure — PTC handles surveys and case-resolution data fields.",
+      "Common Actions on All Phases — Security, Data migration, Reporting, Compliance, Tech consult stages, and view cleanup or retraction of unnecessary fields.",
+      "PTC Specific Actions on All Phases — Email templates and KB articles.",
+      "PTC Manager Actions — Create a custom team view, find PTC with specific knowledge, and create a view.",
+      "Phase Owners — Intake: Prathibha Maheshwari B R; Entitlement: Kon Hang leong; Validation: Kon Hang leong; Assignment: Prathibha Maheshwari B R; Fulfillment: Michael Weber; Closure: Michael Weber; Survey: Prathibha; Reporting: Peter Fischer."
+    ],
+    "connections": [
+      {
+        "from": "Intake",
+        "to": "Entitlement",
+        "label": "lifecycle progression"
+      },
+      {
+        "from": "Entitlement",
+        "to": "Validation",
+        "label": "lifecycle progression"
+      },
+      {
+        "from": "Validation",
+        "to": "Assignment",
+        "label": "lifecycle progression"
+      },
+      {
+        "from": "Assignment",
+        "to": "Fulfillment",
+        "label": "lifecycle progression"
+      },
+      {
+        "from": "Fulfillment",
+        "to": "Closure",
+        "label": "lifecycle progression"
+      },
+      {
+        "from": "Common Actions on All Phases",
+        "to": "Intake, Entitlement, Validation, Assignment, Fulfillment, and Closure",
+        "label": "applies across all lifecycle phases"
+      },
+      {
+        "from": "PTC Specific Actions on All Phases",
+        "to": "Intake, Entitlement, Validation, Assignment, Fulfillment, and Closure",
+        "label": "applies across all lifecycle phases"
+      }
+    ],
+    "groups": [
+      {
+        "name": "Lifecycle phases",
+        "members": [
+          "Intake",
+          "Entitlement",
+          "Validation",
+          "Assignment",
+          "Fulfillment",
+          "Closure"
+        ]
+      },
+      {
+        "name": "Duty Manager action phases",
+        "members": [
+          "Intake",
+          "Entitlement",
+          "Validation",
+          "Assignment"
+        ]
+      },
+      {
+        "name": "PTC action phases",
+        "members": [
+          "Assignment",
+          "Fulfillment",
+          "Closure"
+        ]
+      },
+      {
+        "name": "Fulfillment TCF activities",
+        "members": [
+          "Scoping",
+          "Research",
+          "Delivery",
+          "Follow-up"
+        ]
+      },
+      {
+        "name": "Cross-phase action sets",
+        "members": [
+          "Common Actions on All Phases",
+          "PTC Specific Actions on All Phases",
+          "PTC Manager Actions"
+        ]
+      },
+      {
+        "name": "Listed owners",
+        "members": [
+          "Prathibha Maheshwari B R",
+          "Kon Hang leong",
+          "Michael Weber",
+          "Prathibha",
+          "Peter Fischer"
+        ]
+      }
+    ]
+  }
+}

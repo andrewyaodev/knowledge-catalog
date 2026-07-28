@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "domain_id": "advertising-services-support",
+  "section": "concepts",
+  "knowledge_id": "advertising-services-support:measurement-model",
+  "source_reference_knowledge_ids": [
+    "source:da38d7a2-13cc-421b-8c47-3fb7984169a8",
+    "source:9933c8e8-0627-41d3-b79e-74910652b6cc",
+    "source:18e4b592-2232-4d8f-bdba-b4d30f084cec"
+  ],
+  "source_version_ids": [
+    "source-version:6af51241-69a5-4868-819f-7bcbdf45b4de",
+    "source-version:f644f92b-d51e-4cb4-b55a-e4f9bce1a3d1",
+    "source-version:c8737867-e95e-47e8-a0b4-f3bc2346bebb"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The KPI image contains undefined acronyms and relationships conveyed only by proximity or unlabeled brackets.",
+    "Authoritative formulas, grains, eligibility populations, and systems of record are not established."
+  ],
+  "owner": "Joseph Kane",
+  "reviewer_group": [
+    "Alice Dang",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:42:49.171Z"
+}

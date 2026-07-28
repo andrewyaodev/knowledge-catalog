@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:9893fab1-5413-43ff-9cfd-da462b1fc290",
+  "source_version_id": "source-version:8f8fc2c4-bdd1-428c-af1e-6d7a19ad1a1e",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DPresales\\Commercial-Presales-Hardware​.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DPresales\\Commercial-Presales-Hardware​.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Commercial-Presales-Hardware​.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 4972,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:29.965Z",
+    "raw_sha256": "2252712fee75c7fa1b2857042defb635d4f653338e765535fcb95c5075ded01d"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:29.987Z",
+    "markdown_sha256": "2252712fee75c7fa1b2857042defb635d4f653338e765535fcb95c5075ded01d",
+    "normalized_text_sha256": "f6265e809bb73bb92d8a9613adb5a25e89d19f0666c12b841037338c11825848",
+    "near_duplicate_fingerprint": "simhash64:v1:a277655bdf4f959a",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Commercial Presales Overview and Business Context\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

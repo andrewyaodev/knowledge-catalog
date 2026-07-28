@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:b38765c5-8d3d-4401-89cd-055efd2c3ab9",
+  "source_version_id": "source-version:24980200-e17e-431b-b025-a7655bfe2245",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\{226EF668-9471-4E6F-8F07-B8D69FC5EF55}-de01b825-2b6f-4c08-8026-585ac2636fec.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\{226EF668-9471-4E6F-8F07-B8D69FC5EF55}-de01b825-2b6f-4c08-8026-585ac2636fec.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "{226EF668-9471-4E6F-8F07-B8D69FC5EF55}-de01b825-2b6f-4c08-8026-585ac2636fec.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 75239,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:56:04.910Z",
+    "raw_sha256": "5eaddd16476f6b909c78f4be39aaeef57c26a3f5a206b3f03c05b3bc9a0aa727"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:56:04.936Z",
+    "markdown_sha256": "b9a1919ca4462474298f05d3ef83afb409364c82dfa48fb4ff7598c5476230e8",
+    "normalized_text_sha256": "454dd02db42f4f748fe061c6b59cdbcf9af4467d3cc76e17c75130624794dc0f",
+    "near_duplicate_fingerprint": "simhash64:v1:8164a75b4963c54d",
+    "summary": "Image conversion preserving three partner go-to-market activity tracks, their visible labels, vertical sequencing, grouped activities, and the uncertainty of unlabeled arrow semantics.",
+    "warnings": [
+      "Downward arrows are unlabeled; the connection labels record visual sequencing only."
+    ],
+    "uncertainties": [
+      "The exact business semantics of the unlabeled downward arrows are not stated; interpreting them as ordered progression is inferred from their direction and placement."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

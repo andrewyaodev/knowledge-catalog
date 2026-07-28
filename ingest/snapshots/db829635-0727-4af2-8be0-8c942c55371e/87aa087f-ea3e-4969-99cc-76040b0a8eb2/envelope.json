@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:db829635-0727-4af2-8be0-8c942c55371e",
+  "source_version_id": "source-version:87aa087f-ea3e-4969-99cc-76040b0a8eb2",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\==image_0==-c0294b4f-821e-4670-bf66-7937692bc684.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\==image_0==-c0294b4f-821e-4670-bf66-7937692bc684.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "==image_0==-c0294b4f-821e-4670-bf66-7937692bc684.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 115561,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:56:08.250Z",
+    "raw_sha256": "7a5dbd7a7e2e713fa960c65b3eaae76cf9b8f9b291cdce25e6a11873223f41b5"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:56:08.269Z",
+    "markdown_sha256": "08c00f0b882cd8b0d8ea671e195a258e07f12295a87dc7e9d18cf3ada0bc70ca",
+    "normalized_text_sha256": "02c35790b4bcc29de2e1c58f34b3897355398c5f8573ba813fa90c0dc38f6cbb",
+    "near_duplicate_fingerprint": "simhash64:v1:aae6a37dcee5805a",
+    "summary": "Image conversion preserving the Commercial Presales hardware funnel, direct, fulfillment and influenced paths, conversion callouts, date-win calculations, and explicit relationship uncertainties.",
+    "warnings": [
+      "Several upper conversion guide lines and arithmetic symbols are unlabeled, so only visually clear funnel arrows and explicitly qualified inferred combinations are recorded as connections."
+    ],
+    "uncertainties": [
+      "The thin guide lines around the Net Conv., DS Conv., and TQL Conv. callouts have no arrowheads or formulas; their exact numerator, denominator, and endpoint semantics are not stated.",
+      "The thick arrows and arithmetic symbols around Created Date Wins are stylized and partly overlap; combining Online Assisted Wins with DS Created Date Wins is inferred from their placement rather than an explicit formula.",
+      "Combining Online Assisted Wins with DS Closed Date Wins into (DS + Online) Closed Date Wins is inferred from the plus sign and converging arrows.",
+      "DS Committed SQOs appears in the calculation area without an unambiguous connector, so no direct relationship is asserted.",
+      "The image does not explain the behavior or category meaning of the “General” and “Conv.” controls."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

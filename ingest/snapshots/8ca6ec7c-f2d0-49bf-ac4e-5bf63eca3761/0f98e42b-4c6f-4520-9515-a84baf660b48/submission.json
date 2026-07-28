@@ -1,0 +1,162 @@
+{
+  "source_id": "source:8ca6ec7c-f2d0-49bf-ac4e-5bf63eca3761",
+  "source_version_id": "source-version:0f98e42b-4c6f-4520-9515-a84baf660b48",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\8ca6ec7c-f2d0-49bf-ac4e-5bf63eca3761\\0f98e42b-4c6f-4520-9515-a84baf660b48\\converted.md",
+  "summary": "A Sales Services journey spanning lead generation, acquisition, and retention, with digital self-service, advocate milestones, six service offers, channel indicators, and back-office support.",
+  "warnings": [
+    "The image includes a small embedded web-page thumbnail whose internal content could not be transcribed reliably."
+  ],
+  "uncertainties": [
+    "A small web-page thumbnail appears below “Copilot – Web Front doors,” but its internal text is too small to read reliably.",
+    "The placement of the six advocate service offers suggests alignment to journey milestones, but the image does not draw explicit connectors from each offer to a numbered milestone.",
+    "“Back Office (AES)” is described as enabling advocates; the connection to the overall Advocate Engagement layer is inferred from that text and its placement beneath the offers."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "Sales (Services)",
+      "LEAD GENERATION",
+      "Drive awareness, prospect, convert. Initial setup of account creation, first campaign and payment instrument",
+      "ACQUISITION",
+      "Acquiring and helping advertisers get set up successfully.",
+      "GOAL: Obtaining a 1st click (performing status).",
+      "RETAIN & GROW",
+      "Supporting optimization, performance, and long-term success",
+      "Digital Engagement",
+      "Enable scalable, self-serve support and reduce friction before human assistance is needed.",
+      "Copilot – Web Front doors",
+      "Supports sales funnel design and intelligently routes advertisers to the right experience.",
+      "Advocate Engagement",
+      "Deliver personalized, 1:1 consultative services",
+      "1 Acquisition Programs",
+      "2 Onboarding Consultation",
+      "Campaign setup and platform guidance for new advertisers.",
+      "3 Optimization Consultation",
+      "Outbound scaled seasonal selling motion for active SMB",
+      "4 Top SMB Client Services",
+      "Exclusive support for top SMB",
+      "Tele-acquisition:",
+      "Low-cost outbound acquisition and onboarding supported using marketing and delivery partner leads. Targeting high-value customers.",
+      "(MAST will stop all outbound sales starting March 1st 2026)",
+      "Assisted Sign Up:",
+      "Inbound support for all hand-raisers",
+      "MAAC Agency Services New Client Set Up & Onboarding",
+      "Assist Agencies to set up and onboard new clients accounts and campaigns.",
+      "Onboarding Consultation:",
+      "Personalized assistance helps new advertisers set up campaigns and use Microsoft Advertising effectively.",
+      "Optimization Consultation:",
+      "Account analysis and recommendations to improve campaign performance for existing customers.",
+      "Top SMB Client Service:",
+      "Extended support with a dedicated consultant for top spending SMB",
+      "Back Office (AES): Back-office support billing and optimization, enabling advocates to focus on customers and sales.",
+      "PHONE",
+      "CHAT",
+      "EMAIL",
+      "SCHEDULING TOOL"
+    ],
+    "nodes": [
+      "Lead Generation — drives awareness, prospecting, conversion, initial account creation, first campaign, and payment-instrument setup.",
+      "Acquisition — acquires and helps advertisers get set up successfully, with a goal of obtaining a first click and performing status.",
+      "Retain & Grow — supports optimization, performance, and long-term success.",
+      "Digital Engagement — scalable self-service support intended to reduce friction before human assistance is needed.",
+      "Copilot – Web Front doors — supports sales-funnel design and intelligently routes advertisers to the right experience.",
+      "Advocate Engagement — personalized, one-to-one consultative services.",
+      "Acquisition Programs — first advocate-engagement milestone.",
+      "Onboarding Consultation milestone — campaign setup and platform guidance for new advertisers.",
+      "Optimization Consultation milestone — outbound scaled seasonal selling motion for active SMB.",
+      "Top SMB Client Services milestone — exclusive support for top SMB.",
+      "Tele-acquisition — low-cost outbound acquisition and onboarding through marketing and delivery-partner leads, targeting high-value customers; channels shown are Phone, Scheduling Tool, and Email.",
+      "Assisted Sign Up — inbound support for all hand-raisers; channels shown are Phone, Chat, Email, and Scheduling Tool.",
+      "MAAC Agency Services New Client Set Up & Onboarding — helps agencies set up and onboard new client accounts and campaigns; channels shown are Phone, Scheduling Tool, and Email.",
+      "Onboarding Consultation service — personalized help for new advertisers setting up campaigns and using Microsoft Advertising; channels shown are Phone, Scheduling Tool, and Email.",
+      "Optimization Consultation service — account analysis and recommendations for existing customers; channels shown are Phone, Chat, Email, and Scheduling Tool.",
+      "Top SMB Client Service — dedicated-consultant support for top-spending SMB; channels shown are Phone, Scheduling Tool, and Email.",
+      "Back Office (AES) — billing and optimization back-office support that enables advocates to focus on customers and sales."
+    ],
+    "connections": [
+      {
+        "from": "Lead Generation",
+        "to": "Acquisition",
+        "label": "customer-journey progression"
+      },
+      {
+        "from": "Acquisition",
+        "to": "Retain & Grow",
+        "label": "customer-journey progression"
+      },
+      {
+        "from": "Acquisition Programs",
+        "to": "Onboarding Consultation milestone",
+        "label": "curved directional arrow"
+      },
+      {
+        "from": "Onboarding Consultation milestone",
+        "to": "Optimization Consultation milestone",
+        "label": "curved directional arrow"
+      },
+      {
+        "from": "Optimization Consultation milestone",
+        "to": "Top SMB Client Services milestone",
+        "label": "curved directional arrow"
+      },
+      {
+        "from": "Back Office (AES)",
+        "to": "Advocate Engagement",
+        "label": "enables advocates to focus on customers and sales"
+      }
+    ],
+    "groups": [
+      {
+        "name": "Customer journey stages",
+        "members": [
+          "Lead Generation",
+          "Acquisition",
+          "Retain & Grow"
+        ]
+      },
+      {
+        "name": "Engagement layers",
+        "members": [
+          "Digital Engagement",
+          "Advocate Engagement"
+        ]
+      },
+      {
+        "name": "Digital-engagement resource",
+        "members": [
+          "Copilot – Web Front doors"
+        ]
+      },
+      {
+        "name": "Advocate-engagement milestones",
+        "members": [
+          "Acquisition Programs",
+          "Onboarding Consultation milestone",
+          "Optimization Consultation milestone",
+          "Top SMB Client Services milestone"
+        ]
+      },
+      {
+        "name": "Advocate service offers",
+        "members": [
+          "Tele-acquisition",
+          "Assisted Sign Up",
+          "MAAC Agency Services New Client Set Up & Onboarding",
+          "Onboarding Consultation service",
+          "Optimization Consultation service",
+          "Top SMB Client Service"
+        ]
+      },
+      {
+        "name": "Service channels",
+        "members": [
+          "Phone",
+          "Chat",
+          "Email",
+          "Scheduling Tool"
+        ]
+      }
+    ]
+  }
+}

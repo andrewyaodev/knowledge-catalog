@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "domain_id": "advertising-services-support",
+  "section": "processes",
+  "knowledge_id": "advertising-services-support:advertiser-services-lifecycle",
+  "source_reference_knowledge_ids": [
+    "source:da38d7a2-13cc-421b-8c47-3fb7984169a8",
+    "source:9933c8e8-0627-41d3-b79e-74910652b6cc",
+    "source:8ca6ec7c-f2d0-49bf-ac4e-5bf63eca3761"
+  ],
+  "source_version_ids": [
+    "source-version:6af51241-69a5-4868-819f-7bcbdf45b4de",
+    "source-version:f644f92b-d51e-4cb4-b55a-e4f9bce1a3d1",
+    "source-version:0f98e42b-4c6f-4520-9515-a84baf660b48"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The evidence does not define complete eligibility or handoff rules for every service offer and advertiser segment.",
+    "Current outbound acquisition and AES availability depends on review of the March 1, 2026 cessation evidence."
+  ],
+  "owner": "Joseph Kane",
+  "reviewer_group": [
+    "Alice Dang",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:42:47.295Z"
+}

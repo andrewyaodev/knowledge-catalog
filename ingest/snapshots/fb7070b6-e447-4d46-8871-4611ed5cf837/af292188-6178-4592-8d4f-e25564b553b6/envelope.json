@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:fb7070b6-e447-4d46-8871-4611ed5cf837",
+  "source_version_id": "source-version:af292188-6178-4592-8d4f-e25564b553b6",
+  "ingest_id": "ingest:51bc7be5-3e19-43f5-8bd4-163ed0d2c632",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Consumer Presales - KPI HeatMap.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Consumer Presales - KPI HeatMap.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Consumer Presales - KPI HeatMap.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 133286,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T11:07:43.205Z",
+    "raw_sha256": "9830d2f720e124c1480ef919e98774fef9ffdb462e9a372bd7ad396e13c50942"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T11:07:43.217Z",
+    "markdown_sha256": "82a856001e13c09088f27bc9cc823fa27665621fa46bd6349ffd70a51085c179",
+    "normalized_text_sha256": "407e71bb550a6071d6ed76378db47ce66a37f0f6fc23e19fe2317da99f08b4c9",
+    "near_duplicate_fingerprint": "simhash64:v1:605ebb5aabc0c951",
+    "summary": "Structured transcription of the Consumer Presales KPI heatmap, including the interaction-to-order funnel, metric groupings, sales and POBO branches, and explicit image uncertainties.",
+    "warnings": [],
+    "uncertainties": [
+      "The image does not define SVA, CAI, APL, or CSDQ.",
+      "The dashed Online Assisted Sales relationship and the General and Conv. controls are not semantically labeled."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

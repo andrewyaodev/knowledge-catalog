@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "domain_id": "partner-enablement",
+  "section": "rules",
+  "knowledge_id": "partner-enablement:tpd-entitlement-case-validation",
+  "source_reference_knowledge_ids": [
+    "source:d250a55d-dddf-4149-b6ce-bc7b5af8ff20",
+    "source:cc24aeb6-222f-424f-aab8-20ca76de4034"
+  ],
+  "source_version_ids": [
+    "source-version:17fddd7d-beff-4bf3-a5f2-32b6fe740f85",
+    "source-version:ed38536e-bfa0-4887-93ec-4c37773e7428"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "Current Concierge and TP&D eligibility, benefit, advisory-hour, SLA, and access rules are time-sensitive and lack a confirmed effective date in the converted evidence."
+  ],
+  "owner": "Vivian Luo",
+  "reviewer_group": [
+    "Vincent Hao",
+    "Sunny Tran"
+  ],
+  "proposed_at": "2026-07-28T15:43:34.295Z"
+}

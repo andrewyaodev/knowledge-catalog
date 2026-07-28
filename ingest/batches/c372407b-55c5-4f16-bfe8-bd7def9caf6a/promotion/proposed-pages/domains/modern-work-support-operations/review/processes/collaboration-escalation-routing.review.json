@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "modern-work-support-operations",
+  "section": "processes",
+  "knowledge_id": "modern-work-support-operations:collaboration-escalation-routing",
+  "source_reference_knowledge_ids": [
+    "source:4300db56-dabf-4df1-b866-7050a2f19e6a",
+    "source:c44b6cea-e4fb-4c36-8754-ffb233660b2f",
+    "source:99ea2402-efc3-438f-a41d-a5c00d1d2890"
+  ],
+  "source_version_ids": [
+    "source-version:af1d245b-e593-49a5-8519-a453eb708d30",
+    "source-version:0bc37898-140c-4c5b-94d7-bf9199985df6",
+    "source-version:64fe1d53-54c7-415f-bb9e-1bf8547357a5"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The evidence does not establish whether cross-vendor and cross-planning-category collaboration is leakage, normal assistance, or scenario-dependent.",
+    "The FoF tier-cascade deduplication rule is implementation-derived and is not promoted as a governed classification.",
+    "DfM is expanded inconsistently across the corpus."
+  ],
+  "owner": "Sanatan Sanadhya",
+  "reviewer_group": [
+    "Kaylin Ly",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:43:14.787Z"
+}

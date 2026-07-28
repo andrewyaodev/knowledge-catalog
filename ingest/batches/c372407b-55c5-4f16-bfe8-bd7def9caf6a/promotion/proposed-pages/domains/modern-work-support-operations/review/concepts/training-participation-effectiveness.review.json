@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "modern-work-support-operations",
+  "section": "concepts",
+  "knowledge_id": "modern-work-support-operations:training-participation-effectiveness",
+  "source_reference_knowledge_ids": [
+    "source:13f94f48-3b81-48cc-8853-15ff708e4bf1"
+  ],
+  "source_version_ids": [
+    "source-version:0d069cb7-7a5e-45aa-b344-40fba1d78a73"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "Pre/post comparisons are observational and do not establish that training caused outcome changes.",
+    "The source says higher post-training values indicate improvement, but higher days to close normally indicates slower resolution.",
+    "CVR meanings conflict across the corpus, and agent-level analysis requires privacy and minimum-population controls."
+  ],
+  "owner": "Sanatan Sanadhya",
+  "reviewer_group": [
+    "Kaylin Ly",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:43:20.844Z"
+}

@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:14529165-7461-4a42-95c5-77453664f4d7",
+  "source_version_id": "source-version:7a65c5b8-99d7-417b-8c82-1386d4bca66a",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DConsumer-Postsales\\LSS-%2D-ML.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DConsumer-Postsales\\LSS-%2D-ML.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "LSS-%2D-ML.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 5221,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:19:19.936Z",
+    "raw_sha256": "0a825a2fb41f8c9f4ac4af03dc227fbc907eb2a503db481b7b4558b5bea36dfd"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:19:19.957Z",
+    "markdown_sha256": "0a825a2fb41f8c9f4ac4af03dc227fbc907eb2a503db481b7b4558b5bea36dfd",
+    "normalized_text_sha256": "d483bef6f8a81b9a0552458f26ced696b9c7140158e37bb6f6fa5de2b7058f72",
+    "near_duplicate_fingerprint": "simhash64:v1:720511418d1ed99b",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Modern Life (ML) Reporting\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}
