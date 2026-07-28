@@ -19,6 +19,7 @@ import { buildCatalog } from "../src/catalog.js";
 import { loadBundle } from "../src/loader.js";
 import { writeProjections } from "../src/projections.js";
 import { LocalKnowledgeSource } from "../src/source.js";
+import { validateBundle } from "../src/validator.js";
 
 // Minimal PNG: 8-byte magic header + zeros — LocalIngestProvider only checks the signature
 const MINIMAL_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -82,8 +83,20 @@ describe("ingest-e2e", () => {
     try {
       // ── Step 0: establish governed baseline BEFORE any ingest ─────────────────
       // Create a stable anchor domain so loadBundle finds at least one domain.
+      // Every governed domain/page contract requirement is satisfied here --
+      // all five section directories present, all six required overview
+      // headings, and two-to-five Guided Investigation Paths list items --
+      // so validateBundle (not just loadBundle) reports zero errors for it.
       const anchorDir = path.join(root, "domains", "e2e-anchor");
       await mkdir(path.join(anchorDir, "concepts"), { recursive: true });
+      await mkdir(path.join(anchorDir, "processes"), { recursive: true });
+      await mkdir(path.join(anchorDir, "rules"), { recursive: true });
+      await mkdir(path.join(anchorDir, "events"), { recursive: true });
+      await mkdir(path.join(anchorDir, "references"), { recursive: true });
+      await writeFile(path.join(anchorDir, "processes", ".keep"), "", "utf8");
+      await writeFile(path.join(anchorDir, "rules", ".keep"), "", "utf8");
+      await writeFile(path.join(anchorDir, "events", ".keep"), "", "utf8");
+      await writeFile(path.join(anchorDir, "references", ".keep"), "", "utf8");
 
       await writeFile(
         path.join(anchorDir, "domain.yaml"),
@@ -104,13 +117,34 @@ describe("ingest-e2e", () => {
       await writeFile(
         path.join(anchorDir, "index.md"),
         [
-          "# E2E Anchor",
+          "# Business Overview",
           "",
           "A stable reference domain that provides the governed baseline for the ingest boundary lifecycle test.",
           "",
           "## Guided Investigation Paths",
           "",
           "- Start with the anchor concept to understand the baseline state.",
+          "- Review the anchor domain structure to confirm the governed baseline stays stable across the test.",
+          "",
+          "## Key Concepts",
+          "",
+          "- [Anchor concept](concepts/anchor.md)",
+          "",
+          "## Business Processes",
+          "",
+          "No business processes are captured for this baseline reference domain.",
+          "",
+          "## Business Rules / Caveats",
+          "",
+          "No business rules are captured for this baseline reference domain.",
+          "",
+          "## Key Business Events",
+          "",
+          "No business events are captured for this baseline reference domain.",
+          "",
+          "## References",
+          "",
+          "No source references are captured for this baseline reference domain.",
         ].join("\n"),
         "utf8",
       );
@@ -136,13 +170,18 @@ describe("ingest-e2e", () => {
         "utf8",
       );
 
-      // Load bundle and build the deterministic baseline catalog snapshot.
+      // Load bundle and build the deterministic baseline catalog snapshot,
+      // then run the full governed validator (not merely the loader) against
+      // it -- the baseline must be genuinely, fully governed-valid before any
+      // ingest activity begins.
       const anchorBundle = await loadBundle(new LocalKnowledgeSource(root));
       expect(anchorBundle.issues.filter((i) => i.severity === "error")).toHaveLength(0);
       expect(anchorBundle.domains).toHaveLength(1);
       const baselineCatalog = buildCatalog(anchorBundle, FIXED_DATE);
       expect(baselineCatalog.domains).toHaveLength(1);
       const baselineDomainsJson = JSON.stringify(baselineCatalog.domains);
+      const baselineValidatorIssues = validateBundle(anchorBundle, baselineCatalog);
+      expect(baselineValidatorIssues.filter((issue) => issue.severity === "error")).toHaveLength(0);
 
       // ── Steps 1–2: open registry, create coordinator, write source files ──────
       const registry = await JsonlIngestRegistry.open(path.join(root, "ingest", "registry.jsonl"));
@@ -390,6 +429,8 @@ describe("ingest-e2e", () => {
       expect(postProposalBundle.domains).toHaveLength(1);
       const postProposalCatalog = buildCatalog(postProposalBundle, FIXED_DATE);
       expect(JSON.stringify(postProposalCatalog.domains)).toBe(baselineDomainsJson);
+      const postProposalValidatorIssues = validateBundle(postProposalBundle, postProposalCatalog);
+      expect(postProposalValidatorIssues.filter((issue) => issue.severity === "error")).toHaveLength(0);
 
       // ── Step 10: manually copy proposed pages to domains/ ────────────────────
       // Simulates the human promotion step; no production pipeline writes here.
@@ -422,7 +463,7 @@ describe("ingest-e2e", () => {
       await writeFile(
         path.join(domainDir, "index.md"),
         [
-          `# E2E Boundary`,
+          `# Business Overview`,
           ``,
           `Domain for validating the ingest boundary lifecycle end to end.`,
           ``,
@@ -430,6 +471,26 @@ describe("ingest-e2e", () => {
           ``,
           `- Start with Ingest boundary to understand the isolation contract.`,
           `- Follow the staging path to trace promoted content back to its source.`,
+          ``,
+          `## Key Concepts`,
+          ``,
+          `- [Ingest boundary](concepts/${conceptSuffix}.md)`,
+          ``,
+          `## Business Processes`,
+          ``,
+          `No business processes are captured for this domain yet.`,
+          ``,
+          `## Business Rules / Caveats`,
+          ``,
+          `No business rules are captured for this domain yet.`,
+          ``,
+          `## Key Business Events`,
+          ``,
+          `No business events are captured for this domain yet.`,
+          ``,
+          `## References`,
+          ``,
+          `- [Governed ingest boundary policy](references/${refSuffix}.md)`,
         ].join("\n"),
         "utf8",
       );
@@ -476,8 +537,17 @@ describe("ingest-e2e", () => {
         expect(refPage!.metadata.classification).toBe("Microsoft Confidential");
       }
 
-      // ── Step 13: write projections — must not throw now that domains/ has valid content ──
-      await writeProjections(finalCatalog, finalBundle.issues, path.join(root, "build"));
+      // ── Step 13: run the full governed validator post-manual-promotion ────────
+      // The complete, final governed bundle (both domains) must still report
+      // zero error-severity validator issues, not merely zero loader issues.
+      const finalValidatorIssues = validateBundle(finalBundle, finalCatalog);
+      expect(finalValidatorIssues.filter((issue) => issue.severity === "error")).toHaveLength(0);
+
+      // ── Step 14: write projections — must not throw now that domains/ has valid content ──
+      // Pass the actual validator result (not merely loader issues) into
+      // writeProjections, mirroring exactly what the real `build` CLI command
+      // does (see createBuild in cli.ts).
+      await writeProjections(finalCatalog, finalValidatorIssues, path.join(root, "build"));
     } finally {
       await rm(root, { recursive: true, force: true });
     }
