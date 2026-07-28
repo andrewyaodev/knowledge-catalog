@@ -103,6 +103,16 @@ describe("evaluationRubricSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  test("rejects duplicate source IDs so production samples cannot be inflated", () => {
+    const duplicateSourceId = "source:11111111-1111-4111-8111-111111111111";
+    const result = evaluationRubricSchema.safeParse([
+      baseRecord({ source_id: duplicateSourceId }),
+      baseRecord({ source_id: duplicateSourceId, reviewed_at: "2026-07-27T11:00:00Z" }),
+    ]);
+
+    expect(result.success).toBe(false);
+  });
+
   test("rejects a negative count", () => {
     const result = evaluationSourceRecordSchema.safeParse(baseRecord({ expected_structures: -1 }));
     expect(result.success).toBe(false);

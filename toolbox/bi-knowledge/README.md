@@ -208,7 +208,7 @@ node dist\cli.js ingest-evaluate `
   --report C:\temp\live-evaluation-report.json
 ```
 
-The rubric is a strict YAML/JSON list with one record per evaluated source
+The rubric is a strict YAML/JSON list with one record per unique evaluated source
 (see `templates/ingest-evaluation-rubric.yaml` for the exact shape):
 `source_id`, `provenance_complete`, `expected_structures`/`represented_structures`,
 `readable_diagram_labels`/`recovered_diagram_labels`,
@@ -218,14 +218,15 @@ Every field is validated, including nonnegative counts, numerator-<=-denominator
 invariants, a well-formed `source_id`, reviewer email, and ISO timestamp; a
 rubric that fails validation is rejected before any scoring happens.
 
-The command never trusts a rubric's declarations on their own: every
-`source_id` must resolve to durable, finalized (`converted`, never
-`discarded`) conversion evidence already present under the workspace's
-`ingest/snapshots/`, cross-checked against `registry.jsonl`. Missing or
-discarded evidence fails closed with the offending source IDs named in the
-error and no report is written.
+The command never trusts a rubric's declarations on their own: every unique
+`source_id` must resolve to durable, finalized conversion evidence already
+present under the workspace's `ingest/snapshots/`, cross-checked against
+`registry.jsonl`. Finalized evidence remains eligible while its latest status
+is `converted`, `needs-review`, `already-ingested`, `promotion-proposed`, or
+`promoted`. Missing, failed, deferred, or discarded evidence fails closed with
+the offending source IDs named in the error and no report is written.
 
-A production run additionally requires **exactly 100** rubric records and
+A production run additionally requires **exactly 100 unique** rubric records and
 **at least 20** with `readable_diagram_labels > 0` (diagram or slide-image
 sources); both gates fail closed (no report written) rather than being
 weakened for a smaller sample. The library scorer (`scoreLiveEvaluation`)

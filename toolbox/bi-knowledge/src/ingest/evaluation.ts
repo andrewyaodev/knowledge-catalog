@@ -65,8 +65,25 @@ export const evaluationSourceRecordSchema = z
 
 export type EvaluationSourceRecord = z.infer<typeof evaluationSourceRecordSchema>;
 
-/** The strict top-level shape of an `ingest-evaluate` rubric YAML/JSON document: one record per source. */
-export const evaluationRubricSchema = z.array(evaluationSourceRecordSchema).min(1);
+/** The strict top-level shape of an `ingest-evaluate` rubric YAML/JSON document: one record per unique source. */
+export const evaluationRubricSchema = z
+  .array(evaluationSourceRecordSchema)
+  .min(1)
+  .superRefine((records, ctx) => {
+    const firstIndexBySourceId = new Map<string, number>();
+    for (const [index, record] of records.entries()) {
+      const firstIndex = firstIndexBySourceId.get(record.source_id);
+      if (firstIndex !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: [index, "source_id"],
+          message: `source_id duplicates rubric record ${firstIndex}`,
+        });
+      } else {
+        firstIndexBySourceId.set(record.source_id, index);
+      }
+    }
+  });
 
 export type EvaluationRubric = z.infer<typeof evaluationRubricSchema>;
 

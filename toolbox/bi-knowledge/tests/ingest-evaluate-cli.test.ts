@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { runCli } from "../src/cli.js";
+import { IngestBatchCoordinator } from "../src/ingest/batch.js";
+import { JsonlIngestRegistry } from "../src/ingest/registry.js";
 
 interface CliResult {
   code: number;
@@ -78,7 +80,7 @@ const MAX_MANIFEST_SOURCES = 20;
 async function buildFinalizedEvidence(
   root: string,
   count: number,
-): Promise<Array<{ sourceId: string; sourceVersionId: string }>> {
+): Promise<Array<{ sourceId: string; sourceVersionId: string; ingestId: string }>> {
   const sourcesDir = path.join(root, "sources");
   await mkdir(sourcesDir, { recursive: true });
   const results: Array<{ sourceId: string; sourceVersionId: string }> = [];
@@ -145,7 +147,11 @@ async function buildFinalizedEvidence(
         throw new Error(`fixture setup: ingest-finalize failed: ${finalizeResult.stderr.join("\n")}`);
       }
 
-      results.push({ sourceId: request.source_id, sourceVersionId: request.source_version_id });
+      results.push({
+        sourceId: request.source_id,
+        sourceVersionId: request.source_version_id,
+        ingestId,
+      });
     }
   }
 
@@ -375,10 +381,32 @@ describe("ingest-evaluate CLI", () => {
     });
   });
 
-  test("succeeds and writes an atomic passing report for 100 finalized sources with sufficient diagrams", async () => {
+  test("accepts durable finalized evidence after proposal and promotion", async () => {
     await withTempRoot(async (root) => {
       const evidence = await buildFinalizedEvidence(root, 100);
       expect(evidence).toHaveLength(100);
+
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+      await coordinator.markPromotionProposed({
+        ...evidence[0],
+        fromStatus: "converted",
+      });
+      await coordinator.markPromotionProposed({
+        ...evidence[1],
+        fromStatus: "converted",
+      });
+      await registry.append({
+        schema_version: "1.0",
+        event_id: `event:${randomUUID()}`,
+        recorded_at: "2026-07-27T12:00:00Z",
+        source_id: evidence[1].sourceId,
+        source_version_id: evidence[1].sourceVersionId,
+        ingest_id: evidence[1].ingestId,
+        from_status: "promotion-proposed",
+        to_status: "promoted",
+        detail: {},
+      });
 
       const records = evidence.map((entry) => baselineRubricRecord(entry.sourceId));
       const rubricPath = path.join(root, "rubric.json");

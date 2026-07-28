@@ -1624,6 +1624,13 @@ export async function runCli(
 
   const PRODUCTION_EVALUATION_SAMPLE_SIZE = 100;
   const PRODUCTION_EVALUATION_MIN_DIAGRAM_SOURCES = 20;
+  const FINALIZED_EVALUATION_STATUSES: ReadonlySet<SourceStatus> = new Set([
+    "converted",
+    "needs-review",
+    "already-ingested",
+    "promotion-proposed",
+    "promoted",
+  ]);
 
   cli
     .command(
@@ -1674,9 +1681,8 @@ export async function runCli(
       }
 
       // Resolve every rubric source against durable, finalized conversion
-      // evidence in the workspace -- caller-declared source IDs are never
-      // trusted on their own; only the most recently converted, non-discarded
-      // registry status for that source_id/source_version_id pair counts.
+      // evidence in the workspace. Later review/promotion states preserve
+      // that evidence, while failed, deferred, and discarded versions do not.
       const registry = await JsonlIngestRegistry.open(path.join(workspace, "registry.jsonl"));
       const snapshotsRoot = path.join(workspace, "ingest", "snapshots");
       const envelopePaths = await findFilesNamed(snapshotsRoot, "envelope.json");
@@ -1690,11 +1696,16 @@ export async function runCli(
           discardedSourceIds.add(envelope.source_id);
           continue;
         }
-        if (status !== "converted") {
+        if (!status || !FINALIZED_EVALUATION_STATUSES.has(status)) {
           continue;
         }
         const existing = finalizedEnvelopeBySourceId.get(envelope.source_id);
-        if (!existing || envelope.conversion.converted_at > existing.conversion.converted_at) {
+        if (
+          !existing ||
+          envelope.conversion.converted_at > existing.conversion.converted_at ||
+          (envelope.conversion.converted_at === existing.conversion.converted_at &&
+            envelope.source_version_id > existing.source_version_id)
+        ) {
           finalizedEnvelopeBySourceId.set(envelope.source_id, envelope);
           discardedSourceIds.delete(envelope.source_id);
         }
