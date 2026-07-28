@@ -31,11 +31,16 @@ promotion ever writes to `domains/` without human approval.
 
 | Format | MIME type | Notes |
 | --- | --- | --- |
+| PDF | `application/pdf` | Byte-signature validated |
+| Word document (DOCX) | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` | — |
+| PowerPoint (PPTX) | `application/vnd.openxmlformats-officedocument.presentationml.presentation` | — |
+| Excel workbook (XLSX) | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | — |
+| CSV | `text/csv` | — |
+| HTML | `text/html` | — |
+| Plain text (TXT) | `text/plain` | — |
 | Markdown | `text/markdown` | Direct pass-through to finalize |
-| PNG diagram / slide image | `image/png` | First-8-byte header validated |
-| Word document | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` | DOCX |
-| PowerPoint presentation | `application/vnd.openxmlformats-officedocument.presentationml.presentation` | PPTX |
-| Excel workbook | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | XLSX |
+| PNG | `image/png` | First-8-byte header validated; converted MD must include `## Visible text` and `## Narrative` |
+| JPEG | `image/jpeg` | Byte-signature validated; same image requirements as PNG |
 
 Formats not listed above are rejected at the locator-validation step of
 `ingest-prepare`. Binary blobs without an explicit supported MIME type fail
@@ -152,10 +157,13 @@ to governed page is auditable end to end.
 `ingest-analyze` computes a `DuplicateFingerprint` per finalized source
 (normalized-text SHA-256 + SimHash distance) and classifies candidates as:
 
-- `exact-duplicate` — identical normalized text and same canonical locator;
-- `format-variant` — identical normalized text, different raw SHA, different
-  canonical locator (e.g., the same document converted from DOCX and MD); or
-- `near-duplicate` — SimHash Hamming distance ≤ configured threshold.
+- `already-ingested` — identical raw SHA-256 (same raw bytes as an existing source);
+- `new-version` — same canonical locator, different raw SHA (the upstream file has
+  changed in place);
+- `format-variant` — identical normalized text, different raw SHA and canonical
+  locator (e.g., the same document converted from DOCX and MD); or
+- `possible-duplicate` — SimHash Hamming distance ≤ configured threshold (advisory;
+  all three deterministic tiers above were skipped).
 
 Near duplicates and format variants are surfaced in the promotion proposal for
 human decision and are never auto-merged.

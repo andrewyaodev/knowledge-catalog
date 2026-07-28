@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+﻿import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -22,6 +22,8 @@ import { LocalKnowledgeSource } from "../src/source.js";
 
 // Minimal PNG: 8-byte magic header + zeros — LocalIngestProvider only checks the signature
 const MINIMAL_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+const FIXED_DATE = new Date("2026-07-28T00:00:00Z");
 
 // Converted Markdown for the text-based policy source
 const CONVERTED_POLICY_MD = `# Governed ingest boundary policy
@@ -62,14 +64,87 @@ step and finally to a manual promotion into the governed domain catalog.
 - Promote
 `;
 
+/**
+ * Flip the lowest `bitsToFlip` bits of a `simhash64:v1:` string.
+ * The returned simhash is at exactly `bitsToFlip` Hamming distance from the input.
+ */
+function flipSimHashBits(simHash: string, bitsToFlip: number): string {
+  const prefix = "simhash64:v1:";
+  const hex = simHash.slice(prefix.length);
+  const bits = BigInt(`0x${hex}`);
+  const mask = (1n << BigInt(bitsToFlip)) - 1n;
+  return `${prefix}${(bits ^ mask).toString(16).padStart(16, "0")}`;
+}
+
 describe("ingest-e2e", () => {
   test("full governed boundary lifecycle", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "ingest-e2e-"));
     try {
-      // Step 1: create workspace — empty domains/ prevents ENOENT in loadBundle
-      await mkdir(path.join(root, "domains"), { recursive: true });
+      // ── Step 0: establish governed baseline BEFORE any ingest ─────────────────
+      // Create a stable anchor domain so loadBundle finds at least one domain.
+      const anchorDir = path.join(root, "domains", "e2e-anchor");
+      await mkdir(path.join(anchorDir, "concepts"), { recursive: true });
 
-      // Step 2: open registry, create batch coordinator, write source files
+      await writeFile(
+        path.join(anchorDir, "domain.yaml"),
+        [
+          "id: e2e-anchor",
+          "title: E2E Anchor",
+          "owner: owner@example.com",
+          "reviewers:",
+          "  - anchor-reviewer-one@example.com",
+          "  - anchor-reviewer-two@example.com",
+          "review_interval_days: 90",
+          "summary: Stable reference domain for end-to-end baseline snapshot comparison.",
+          "synonyms:",
+          "  - anchor",
+        ].join("\n"),
+        "utf8",
+      );
+      await writeFile(
+        path.join(anchorDir, "index.md"),
+        [
+          "# E2E Anchor",
+          "",
+          "A stable reference domain that provides the governed baseline for the ingest boundary lifecycle test.",
+          "",
+          "## Guided Investigation Paths",
+          "",
+          "- Start with the anchor concept to understand the baseline state.",
+        ].join("\n"),
+        "utf8",
+      );
+      await writeFile(
+        path.join(anchorDir, "concepts", "anchor.md"),
+        [
+          "---",
+          "type: business-concept",
+          "title: Anchor concept",
+          "description: A stable reference concept for end-to-end baseline snapshot testing.",
+          "knowledge_id: e2e.concept.anchor",
+          "owner: owner@example.com",
+          "last_reviewed: 2026-07-28",
+          "tags: [anchor]",
+          "related: []",
+          "sources: []",
+          "aliases: []",
+          "---",
+          "# Anchor concept",
+          "",
+          "This concept exists to provide a stable baseline for ingest boundary lifecycle tests.",
+        ].join("\n"),
+        "utf8",
+      );
+
+      // Load bundle and build the deterministic baseline catalog snapshot.
+      const anchorBundle = await loadBundle(new LocalKnowledgeSource(root));
+      expect(anchorBundle.issues.filter((i) => i.severity === "error")).toHaveLength(0);
+      expect(anchorBundle.domains).toHaveLength(1);
+      const baselineCatalog = buildCatalog(anchorBundle, FIXED_DATE);
+      expect(baselineCatalog.domains).toHaveLength(1);
+      const baselineDomainsJson = JSON.stringify(baselineCatalog.domains);
+
+      // ── Steps 1–2: open registry, create coordinator, write source files ──────
       const registry = await JsonlIngestRegistry.open(path.join(root, "ingest", "registry.jsonl"));
       const coordinator = IngestBatchCoordinator.localOnly(root, registry);
 
@@ -97,7 +172,7 @@ describe("ingest-e2e", () => {
       expect(mdRequest).toBeDefined();
       expect(pngRequest).toBeDefined();
 
-      // Step 3: mark both sources converting (fromStatus must be "fingerprinted")
+      // ── Step 3: mark both sources converting ──────────────────────────────────
       await coordinator.markConverting({
         sourceId: mdRequest.sourceId,
         sourceVersionId: mdRequest.sourceVersionId,
@@ -111,7 +186,7 @@ describe("ingest-e2e", () => {
         fromStatus: "fingerprinted",
       });
 
-      // Step 4: finalize MD conversion
+      // ── Step 4: finalize MD conversion ────────────────────────────────────────
       const mdResult = await finalizeConversionSubmission({
         root,
         coordinator,
@@ -152,7 +227,7 @@ describe("ingest-e2e", () => {
       });
       expect(mdResult.event.to_status).toBe("converted");
 
-      // Step 5: finalize PNG conversion (nodes present, no connections/groups → requires uncertainties)
+      // ── Step 5: finalize PNG conversion ───────────────────────────────────────
       const pngResult = await finalizeConversionSubmission({
         root,
         coordinator,
@@ -200,8 +275,12 @@ describe("ingest-e2e", () => {
       });
       expect(pngResult.event.to_status).toBe("converted");
 
-      // Step 6: detect near-duplicate between two format variants of the same policy text
-      // Build fingerprints from the finalized envelope's normalizedTextSha256
+      // ── Step 6: detect advisory near-duplicate (possible-duplicate) ───────────
+      // The candidate has a different rawSha256, canonicalLocator, AND
+      // normalizedTextSha256 — so all three deterministic tiers
+      // (already-ingested, new-version, format-variant) are skipped.
+      // Its SimHash is exactly FLIP_BITS Hamming distance away, which is
+      // within the advisory threshold → kind === "possible-duplicate".
       const mdFingerprint: DuplicateFingerprint = {
         sourceId: mdRequest.sourceId,
         canonicalLocator: policyPath,
@@ -209,20 +288,25 @@ describe("ingest-e2e", () => {
         normalizedTextSha256: mdResult.envelope.conversion.normalized_text_sha256,
         simHash: mdResult.envelope.conversion.near_duplicate_fingerprint,
       };
-      // Simulate a "known" source that has the same normalized text but lives at a different path
-      const knownVariantFingerprint: DuplicateFingerprint = {
+
+      const FLIP_BITS = 5; // Hamming distance: 5 ≤ threshold of 10
+      const nearDupFingerprint: DuplicateFingerprint = {
         sourceId: `source:${randomUUID()}`,
-        canonicalLocator: "/legacy/archive/boundary-policy.docx",
-        rawSha256: "c".repeat(64),
-        normalizedTextSha256: mdResult.envelope.conversion.normalized_text_sha256,
-        simHash: mdResult.envelope.conversion.near_duplicate_fingerprint,
+        canonicalLocator: "/legacy/archive/different-policy-source.txt", // different → skips new-version
+        rawSha256: "c".repeat(64), // different → skips already-ingested
+        normalizedTextSha256: "d".repeat(64), // different → skips format-variant
+        simHash: flipSimHashBits(mdResult.envelope.conversion.near_duplicate_fingerprint, FLIP_BITS),
       };
 
-      const duplicates = analyzeDuplicates(mdFingerprint, [knownVariantFingerprint], 10);
+      const SIM_HASH_THRESHOLD = 10;
+      const duplicates = analyzeDuplicates(mdFingerprint, [nearDupFingerprint], SIM_HASH_THRESHOLD);
       expect(duplicates).toHaveLength(1);
-      expect(duplicates[0]!.kind).toBe("format-variant");
+      expect(duplicates[0]!.kind).toBe("possible-duplicate");
+      expect(duplicates[0]!.simHashDistance).not.toBeNull();
+      expect(duplicates[0]!.simHashDistance).toBeLessThanOrEqual(SIM_HASH_THRESHOLD);
+      expect(duplicates[0]!.simHashDistance).toBe(FLIP_BITS);
 
-      // Step 7: build promotion proposal for the MD source
+      // ── Step 7: build promotion proposal for the MD source ────────────────────
       const domainId = "e2e-boundary";
       const pageKnowledgeId = "e2e.concept.ingest-boundary";
 
@@ -279,7 +363,6 @@ describe("ingest-e2e", () => {
         registry,
       });
 
-      // Mark the MD source as promotion-proposed (fromStatus must be "converted")
       await coordinator.markPromotionProposed({
         sourceId: mdRequest.sourceId,
         sourceVersionId: mdRequest.sourceVersionId,
@@ -287,7 +370,7 @@ describe("ingest-e2e", () => {
         fromStatus: "converted",
       });
 
-      // Step 8: assert isolation — proposal lives under ingest/, not domains/
+      // ── Step 8: assert isolation — proposal lives under ingest/, not domains/ ──
       const proposalContent = await readFile(proposal.proposedPath, "utf8");
       expect(proposalContent).toContain(pageKnowledgeId);
       expect(proposal.proposedPath).toContain(path.join("ingest", "batches"));
@@ -300,15 +383,16 @@ describe("ingest-e2e", () => {
       expect(reviewDoc.domain_id).toBe(domainId);
       expect(reviewDoc.section).toBe("concepts");
 
-      // Step 9: loadBundle pre-promotion → no_domains error; do NOT call writeProjections
-      const source = new LocalKnowledgeSource(root);
-      const preBundle = await loadBundle(source);
-      expect(preBundle.issues.some((issue) => issue.code === "no_domains")).toBe(true);
-      expect(preBundle.domains).toHaveLength(0);
-      const preCatalog = buildCatalog(preBundle, new Date("2026-07-28T00:00:00Z"));
-      expect(preCatalog.domains).toHaveLength(0);
+      // ── Step 9: governed snapshot must be byte-identical after proposal ───────
+      // Ingest writes stay under ingest/; domains/ contains only the anchor domain.
+      const postProposalBundle = await loadBundle(new LocalKnowledgeSource(root));
+      expect(postProposalBundle.issues.filter((i) => i.severity === "error")).toHaveLength(0);
+      expect(postProposalBundle.domains).toHaveLength(1);
+      const postProposalCatalog = buildCatalog(postProposalBundle, FIXED_DATE);
+      expect(JSON.stringify(postProposalCatalog.domains)).toBe(baselineDomainsJson);
 
-      // Step 10: manually copy proposal to domains/ — simulates human promotion
+      // ── Step 10: manually copy proposed pages to domains/ ────────────────────
+      // Simulates the human promotion step; no production pipeline writes here.
       const conceptSuffix = idSuffix(pageKnowledgeId);
       const refSuffix = idSuffix(mdRequest.sourceId);
 
@@ -335,7 +419,6 @@ describe("ingest-e2e", () => {
         ].join("\n"),
         "utf8",
       );
-
       await writeFile(
         path.join(domainDir, "index.md"),
         [
@@ -362,25 +445,38 @@ describe("ingest-e2e", () => {
       await writeFile(path.join(domainDir, "rules", ".keep"), "", "utf8");
       await writeFile(path.join(domainDir, "events", ".keep"), "", "utf8");
 
-      // Step 11: loadBundle post-promotion → no errors
-      const postBundle = await loadBundle(source);
-      expect(postBundle.issues.filter((issue) => issue.severity === "error")).toHaveLength(0);
-      expect(postBundle.domains).toHaveLength(1);
+      // ── Step 11: reload bundle post-promotion → 2 domains ────────────────────
+      const finalBundle = await loadBundle(new LocalKnowledgeSource(root));
+      expect(finalBundle.issues.filter((i) => i.severity === "error")).toHaveLength(0);
+      expect(finalBundle.domains).toHaveLength(2);
 
-      // Step 12: build catalog and assert provenance + freshness
-      const postCatalog = buildCatalog(postBundle, new Date("2026-07-28T00:00:00Z"));
-      expect(postCatalog.domains).toHaveLength(1);
+      // ── Step 12: build final catalog — asserts provenance and catalog grows ───
+      const finalCatalog = buildCatalog(finalBundle, FIXED_DATE);
+      expect(finalCatalog.domains).toHaveLength(2);
 
-      const domain = postCatalog.domains[0]!;
-      expect(domain.manifest.id).toBe(domainId);
+      const boundaryDomain = finalCatalog.domains.find((d) => d.manifest.id === domainId)!;
+      expect(boundaryDomain).toBeDefined();
 
-      const conceptPage = domain.pages.find((p) => p.metadata.knowledge_id === pageKnowledgeId);
+      const conceptPage = boundaryDomain.pages.find((p) => p.metadata.knowledge_id === pageKnowledgeId);
       expect(conceptPage).toBeDefined();
-      expect(conceptPage!.provenance.sourceKind).toBe("local");
-      expect(conceptPage!.freshness).toBe("current");
+      // Prove lineage: concept.sources references the actual ingested Markdown source_id.
+      expect(conceptPage!.metadata.type).toBe("business-concept");
+      if (conceptPage!.metadata.type === "business-concept") {
+        expect(conceptPage!.metadata.sources).toContain(mdRequest.sourceId);
+      }
 
-      // Step 13: write projections — must not throw now that domains/ has valid content
-      await writeProjections(postCatalog, postBundle.issues, path.join(root, "build"));
+      // Prove the copied reference page carries the expected URL and classification.
+      const refPage = boundaryDomain.pages.find(
+        (p) => p.metadata.knowledge_id === mdRequest.sourceId && p.metadata.type === "source-reference",
+      );
+      expect(refPage).toBeDefined();
+      if (refPage!.metadata.type === "source-reference") {
+        expect(refPage!.metadata.source_url).toBe("https://example.com/e2e-boundary/ingest-policy");
+        expect(refPage!.metadata.classification).toBe("Microsoft Confidential");
+      }
+
+      // ── Step 13: write projections — must not throw now that domains/ has valid content ──
+      await writeProjections(finalCatalog, finalBundle.issues, path.join(root, "build"));
     } finally {
       await rm(root, { recursive: true, force: true });
     }

@@ -161,6 +161,13 @@ node dist\cli.js ingest-cleanup  --ingest-id <id> --source-version <id> --worksp
 
 | Format | MIME type | Notes |
 | --- | --- | --- |
+| PDF | `application/pdf` | Byte-signature validated |
+| Word document (DOCX) | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` | — |
+| PowerPoint (PPTX) | `application/vnd.openxmlformats-officedocument.presentationml.presentation` | — |
+| Excel workbook (XLSX) | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | — |
+| CSV | `text/csv` | — |
+| HTML | `text/html` | — |
+| Plain text (TXT) | `text/plain` | — |
 | Markdown | `text/markdown` | Fully supported. |
 | PNG | `image/png` | Supported. Converted markdown must include `## Visible text` and `## Narrative`. |
 | JPEG | `image/jpeg` | Supported. Same requirements as PNG. |
