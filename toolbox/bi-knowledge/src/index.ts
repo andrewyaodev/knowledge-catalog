@@ -7,6 +7,7 @@ export * from "./ingest/batch.js";
 export * from "./ingest/contracts.js";
 export * from "./ingest/conversion.js";
 export * from "./ingest/duplicates.js";
+export * from "./ingest/evaluation.js";
 export * from "./ingest/fingerprints.js";
 export * from "./ingest/promotion.js";
 export * from "./ingest/providers.js";

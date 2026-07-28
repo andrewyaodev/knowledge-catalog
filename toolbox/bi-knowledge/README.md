@@ -194,6 +194,83 @@ is called — conversion happens through the Copilot product the operator is
 already using, and every accepted result is retained as durable evidence under
 `ingest/` until a human proposes and approves its promotion.
 
+## Live Copilot quality evaluation
+
+`ingest-evaluate` scores a human-reviewed rubric of already-finalized live
+Copilot conversions against six fixed quality gates and writes a
+machine-readable report. It is a CLI command only — it is not one of the six
+MCP tools, and it never writes to `domains/`.
+
+```powershell
+node dist\cli.js ingest-evaluate `
+  --workspace C:\path\to\ingest-workspace `
+  --rubric templates\ingest-evaluation-rubric.yaml `
+  --report C:\temp\live-evaluation-report.json
+```
+
+The rubric is a strict YAML/JSON list with one record per evaluated source
+(see `templates/ingest-evaluation-rubric.yaml` for the exact shape):
+`source_id`, `provenance_complete`, `expected_structures`/`represented_structures`,
+`readable_diagram_labels`/`recovered_diagram_labels`,
+`asserted_relationships`/`correct_relationships`, `summary_supported`,
+`uncertainty_complete`, `reviewer`, `reviewed_at` (ISO timestamp), and `notes`.
+Every field is validated, including nonnegative counts, numerator-<=-denominator
+invariants, a well-formed `source_id`, reviewer email, and ISO timestamp; a
+rubric that fails validation is rejected before any scoring happens.
+
+The command never trusts a rubric's declarations on their own: every
+`source_id` must resolve to durable, finalized (`converted`, never
+`discarded`) conversion evidence already present under the workspace's
+`ingest/snapshots/`, cross-checked against `registry.jsonl`. Missing or
+discarded evidence fails closed with the offending source IDs named in the
+error and no report is written.
+
+A production run additionally requires **exactly 100** rubric records and
+**at least 20** with `readable_diagram_labels > 0` (diagram or slide-image
+sources); both gates fail closed (no report written) rather than being
+weakened for a smaller sample. The library scorer (`scoreLiveEvaluation`)
+remains usable directly in focused tests with fewer records — only the CLI
+enforces the production sample size.
+
+The six scored gates, each computed as `numerator / denominator` per the
+underlying counts and never passing when the denominator is zero
+(reported as `not_measured`, not a pass):
+
+| Gate | Threshold |
+| --- | --- |
+| Provenance completeness | 100% |
+| Structural page/slide/sheet coverage | >= 98% |
+| Diagram visible-text recall | >= 90% |
+| Asserted diagram relationship precision | >= 90% |
+| Summaries without unsupported claims | >= 95% |
+| Uncertainty accounting for unreadable/ambiguous elements | 100% |
+
+When every rubric source resolves to finalized evidence and the sample-size
+gates pass, the report (including per-source findings and evaluation
+metadata) is written atomically — via a temp file plus rename — and printed
+as structured JSON on stdout, with exit code `1` whenever any gate fails or
+is `not_measured`.
+
+Operator workflow for a production evaluation:
+
+1. select 100 representative files from a user-supplied Wiki checkout with at
+   least 20 diagrams/slide images, without hardcoding the checkout path;
+2. process them through `ingest-prepare`/`ingest-finalize` in at least 5
+   reviewed Copilot batches (a single manifest is capped at 20 sources, so
+   100 sources mechanically requires 5 or more batches);
+3. record which Copilot product converted each batch, session IDs where
+   available, tools used, and the date;
+4. have a human reviewer score the rubric against the finalized conversions
+   and source truth;
+5. run `ingest-evaluate` and inspect any failed or `not_measured` gates in
+   the report.
+
+The Wiki checkout currently supplied for this repository contains only 47
+Markdown and 32 PNG files (79 supported sources total) — fewer than the 100
+required for a production evaluation. A production run needs additional
+supported sources before it can proceed; the exactly-100 gate is not relaxed
+to accommodate the smaller checkout.
+
 ## Azure Pipelines deployment
 
 `azure-pipelines.yml` assumes this package is present at

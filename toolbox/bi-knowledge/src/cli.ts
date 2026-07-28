@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { access, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -47,6 +48,12 @@ import {
   type SourceStatus,
 } from "./ingest/contracts.js";
 import { analyzeDuplicates, type DuplicateFingerprint } from "./ingest/duplicates.js";
+import {
+  evaluationRubricSchema,
+  scoreLiveEvaluation,
+  type EvaluationRubric,
+  type LiveEvaluationScore,
+} from "./ingest/evaluation.js";
 import {
   HttpIngestProvider,
   LocalIngestProvider,
@@ -1614,6 +1621,131 @@ export async function runCli(
         }
       },
     );
+
+  const PRODUCTION_EVALUATION_SAMPLE_SIZE = 100;
+  const PRODUCTION_EVALUATION_MIN_DIAGRAM_SOURCES = 20;
+
+  cli
+    .command(
+      "ingest-evaluate",
+      "Score a human-reviewed rubric of finalized live Copilot conversions against fixed quality gates",
+    )
+    .option(
+      "--workspace <path>",
+      "Ingest workspace root (containing ingest/snapshots and registry.jsonl) whose durable, " +
+        "finalized conversion evidence every rubric source must resolve against",
+    )
+    .option(
+      "--rubric <path>",
+      "Path to the strict YAML/JSON quality rubric, one record per source " +
+        "(see templates/ingest-evaluation-rubric.yaml)",
+    )
+    .option("--report <path>", "Write the machine-readable evaluation report JSON to this path")
+    .action(async (options: { workspace?: string; rubric?: string; report?: string }) => {
+      const missingOptions = (["workspace", "rubric", "report"] as const).filter(
+        (name) => !options[name],
+      );
+      if (missingOptions.length > 0) {
+        throw new Error(
+          `ingest-evaluate requires ${missingOptions.map((name) => `--${name}`).join(", ")}`,
+        );
+      }
+
+      const workspace = path.resolve(options.workspace!);
+      const rubricPath = path.resolve(options.rubric!);
+      const reportPath = path.resolve(options.report!);
+
+      const rubric: EvaluationRubric = evaluationRubricSchema.parse(
+        await parseStructuredFile(rubricPath),
+      );
+
+      if (rubric.length !== PRODUCTION_EVALUATION_SAMPLE_SIZE) {
+        throw new Error(
+          `ingest-evaluate requires exactly ${PRODUCTION_EVALUATION_SAMPLE_SIZE} rubric records for a ` +
+            `production evaluation run, got ${rubric.length}`,
+        );
+      }
+      const diagramFileCount = rubric.filter((record) => record.readable_diagram_labels > 0).length;
+      if (diagramFileCount < PRODUCTION_EVALUATION_MIN_DIAGRAM_SOURCES) {
+        throw new Error(
+          `ingest-evaluate requires at least ${PRODUCTION_EVALUATION_MIN_DIAGRAM_SOURCES} diagram/slide-image ` +
+            `sources (rubric records with readable_diagram_labels > 0), got ${diagramFileCount}`,
+        );
+      }
+
+      // Resolve every rubric source against durable, finalized conversion
+      // evidence in the workspace -- caller-declared source IDs are never
+      // trusted on their own; only the most recently converted, non-discarded
+      // registry status for that source_id/source_version_id pair counts.
+      const registry = await JsonlIngestRegistry.open(path.join(workspace, "registry.jsonl"));
+      const snapshotsRoot = path.join(workspace, "ingest", "snapshots");
+      const envelopePaths = await findFilesNamed(snapshotsRoot, "envelope.json");
+
+      const finalizedEnvelopeBySourceId = new Map<string, SourceEnvelope>();
+      const discardedSourceIds = new Set<string>();
+      for (const envelopePath of envelopePaths) {
+        const envelope = sourceEnvelopeSchema.parse(JSON.parse(await readFile(envelopePath, "utf8")));
+        const status = latestStatusFor(registry, envelope.source_id, envelope.source_version_id);
+        if (status === "discarded") {
+          discardedSourceIds.add(envelope.source_id);
+          continue;
+        }
+        if (status !== "converted") {
+          continue;
+        }
+        const existing = finalizedEnvelopeBySourceId.get(envelope.source_id);
+        if (!existing || envelope.conversion.converted_at > existing.conversion.converted_at) {
+          finalizedEnvelopeBySourceId.set(envelope.source_id, envelope);
+          discardedSourceIds.delete(envelope.source_id);
+        }
+      }
+
+      const evidenceIssues: string[] = [];
+      for (const record of rubric) {
+        if (finalizedEnvelopeBySourceId.has(record.source_id)) {
+          continue;
+        }
+        if (discardedSourceIds.has(record.source_id)) {
+          evidenceIssues.push(`${record.source_id} (discarded, no finalized conversion remains)`);
+        } else {
+          evidenceIssues.push(`${record.source_id} (no finalized conversion evidence found)`);
+        }
+      }
+      if (evidenceIssues.length > 0) {
+        throw new Error(
+          "ingest-evaluate requires finalized, non-discarded conversion evidence in the workspace for every " +
+            `rubric source; unresolved: ${evidenceIssues.join("; ")}`,
+        );
+      }
+
+      const score: LiveEvaluationScore = scoreLiveEvaluation(rubric);
+
+      const output = {
+        schema_version: "1.0",
+        tool: "ingest-evaluate",
+        generated_at: new Date().toISOString(),
+        workspace,
+        rubric_path: rubricPath,
+        sample_size: score.sample_size,
+        diagram_file_count: diagramFileCount,
+        gates: score.gates,
+        findings: score.findings,
+        passed: score.passed,
+      };
+
+      await mkdir(path.dirname(reportPath), { recursive: true });
+      const tempReportPath = path.join(
+        path.dirname(reportPath),
+        `.${path.basename(reportPath)}.${randomUUID()}.tmp`,
+      );
+      await writeFile(tempReportPath, JSON.stringify(output, null, 2), "utf8");
+      await rename(tempReportPath, reportPath);
+
+      io.stdout(JSON.stringify(output, null, 2));
+      if (!score.passed) {
+        exitCode = 1;
+      }
+    });
 
   try {
     cli.parse(argv, { run: false });
