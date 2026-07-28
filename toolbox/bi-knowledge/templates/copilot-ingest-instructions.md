@@ -30,7 +30,7 @@ request.
 7. Write the requested Markdown and JSON paths exactly as given in the
    request's `output.markdown_path` and `output.submission_path` fields. Do
    not choose alternate locations.
-8. Run `ingest finalize` after each source, passing the written Markdown and
+8. Run `ingest-finalize` after each source, passing the written Markdown and
    `ConversionSubmission` JSON so the runtime can validate coverage, run the
    safety scan, and durably record the result before any staged binary is
    removed.

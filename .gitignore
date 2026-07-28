@@ -4,3 +4,4 @@ node_modules/
 toolbox/bi-knowledge/dist/
 .bi-knowledge-staging/
 .superpowers/
+.generated/
