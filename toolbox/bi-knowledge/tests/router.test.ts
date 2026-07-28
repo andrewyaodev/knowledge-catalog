@@ -61,6 +61,42 @@ describe("bounded domain retrieval", () => {
     expect(hits.every((hit) => hit.type !== "source-reference")).toBe(true);
   });
 
+  test("uses ordinal ordering before truncating equal-score search results", async () => {
+    const catalog = await createCatalog();
+    const sourcePage = catalog.domains[0]!.pages.find(
+      (page) => page.metadata.knowledge_id === "support.concept.active-case",
+    )!;
+    catalog.domains[0]!.pages = [
+      {
+        ...sourcePage,
+        metadata: {
+          ...sourcePage.metadata,
+          knowledge_id: "support.concept.underscore",
+          title: "_Zeta",
+        },
+      },
+      {
+        ...sourcePage,
+        metadata: {
+          ...sourcePage.metadata,
+          knowledge_id: "support.concept.digit",
+          title: "1 Alpha",
+        },
+      },
+    ];
+
+    const hits = new DomainRouter(catalog).searchDomain(
+      "support",
+      "active case",
+      ["concepts"],
+      1,
+    );
+
+    expect(hits.map((hit) => hit.knowledgeId)).toEqual([
+      "support.concept.digit",
+    ]);
+  });
+
   test("loads requested headings under the token budget and hides reference bodies", async () => {
     const catalog = await createCatalog();
     const activeCase = catalog.domains[0]!.pages.find(

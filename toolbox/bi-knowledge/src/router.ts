@@ -10,6 +10,7 @@ import type {
   FreshnessState,
 } from "./contracts.js";
 import type { GapStore } from "./gap-store.js";
+import { compareOrdinal } from "./source.js";
 
 export interface RouterOptions {
   maxSearchHits?: number;
@@ -106,7 +107,11 @@ export class DomainRouter {
         };
       })
       .filter(({ score }) => score > 0)
-      .sort((left, right) => right.score - left.score || left.domain.manifest.id.localeCompare(right.domain.manifest.id));
+      .sort(
+        (left, right) =>
+          right.score - left.score ||
+          compareOrdinal(left.domain.manifest.id, right.domain.manifest.id),
+      );
     if (scored.length === 0) {
       return { status: "no_match", candidates: this.listDomains() };
     }
@@ -211,8 +216,11 @@ export class DomainRouter {
       .sort(
         (left, right) =>
           right.score - left.score ||
-          left.page.metadata.title.localeCompare(right.page.metadata.title) ||
-          left.page.metadata.knowledge_id.localeCompare(right.page.metadata.knowledge_id),
+          compareOrdinal(left.page.metadata.title, right.page.metadata.title) ||
+          compareOrdinal(
+            left.page.metadata.knowledge_id,
+            right.page.metadata.knowledge_id,
+          ),
       )
       .slice(0, Math.min(Math.max(limit, 1), this.maxSearchHits))
       .map(({ page, score }) => ({
