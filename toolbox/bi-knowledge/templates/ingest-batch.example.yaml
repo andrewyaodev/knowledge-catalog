@@ -63,4 +63,3 @@ provider_config:
         repository: "MSS-COE.wiki"
         allowed_paths:
           - ".attachments/**"
-
