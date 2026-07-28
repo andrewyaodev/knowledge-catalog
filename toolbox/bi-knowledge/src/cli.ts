@@ -22,7 +22,7 @@ import {
   type FreshnessReport,
 } from "./ado-work-items.js";
 import { buildCatalog } from "./catalog.js";
-import { catalogBuildSchema, type KnowledgeSource } from "./contracts.js";
+import { catalogBuildSchema, pageFrontmatterSchema, type KnowledgeSource } from "./contracts.js";
 import {
   IngestBatchCoordinator,
   isLegalTransition,
@@ -1100,7 +1100,23 @@ export async function runCli(
       const registry = await JsonlIngestRegistry.open(path.join(workspace, "registry.jsonl"));
       const coordinator = IngestBatchCoordinator.localOnly(workspace, registry);
 
-      const page = proposal.page as unknown as BusinessPageFrontmatter;
+      // Validate the page frontmatter BEFORE computing or touching a single
+      // proposal path: `ingestProposalFileSchema.page` is only a loose
+      // `z.record` (it cannot itself enforce the nested page shape without
+      // duplicating pageFrontmatterSchema), so a crafted `knowledge_id` must
+      // never be trusted to build a path or drive a file read before this
+      // validation runs. `resolveProposalPaths`/`readExistingPromotionReview`
+      // below both use `page.knowledge_id`/`page.sources` to compute and
+      // read a path -- doing so against an unvalidated value let a crafted
+      // knowledge_id (for example one with `../` traversal segments) reach
+      // an uncontrolled `readFile` call outside the ingest root before
+      // `buildPromotionProposal`'s own (much later) schema validation could
+      // ever catch it.
+      const parsedPage = pageFrontmatterSchema.parse(proposal.page);
+      if (parsedPage.type === "source-reference") {
+        throw new Error("A business page cannot itself be of type source-reference.");
+      }
+      const page = parsedPage as BusinessPageFrontmatter;
       const acceptedSnapshots = proposal.accepted_snapshots.map((snapshot) => ({
         sourceId: snapshot.source_id,
         sourceVersionId: snapshot.source_version_id,

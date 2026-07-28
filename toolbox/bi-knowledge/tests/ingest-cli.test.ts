@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -810,6 +810,147 @@ describe("ingest CLI", () => {
       // failed-closed retry above must not have appended a duplicate or
       // corrupted lifecycle event either.
       expect(await eventsFor(root, sourceVersionId, "promotion-proposed")).toHaveLength(1);
+    });
+  });
+
+  test("ingest-propose validates proposal frontmatter before computing any proposal paths, rejecting a crafted knowledge_id attempting path traversal before any file is read or written (final review finding rf9)", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "escalation-policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody = "# Escalation Policy\n\nEvidence used only to prove path traversal is rejected.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } =
+        prepared.requests[0];
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Evidence used only to prove path traversal via knowledge_id is rejected up front.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      await invokeCli(["ingest-finalize", "--submission", submissionPath, "--workspace", root]);
+
+      const domainId = "support-ops";
+      await mkdir(path.join(root, "domains", domainId), { recursive: true });
+      await writeFile(
+        path.join(root, "domains", domainId, "domain.yaml"),
+        ["reviewers:", "  - reviewer.a@example.com", "  - reviewer.b@example.com"].join("\n"),
+        "utf8",
+      );
+
+      // `resolveProposalPaths` nests a review file exactly 9 directories below
+      // the workspace root (ingest/batches/<id>/promotion/proposed-pages/
+      // domains/<domainId>/review/<section>/<knowledgeId>.review.json), so a
+      // knowledge_id of nine "../" segments plus a name resolves the review
+      // path to exactly `<root>/<name>.review.json`. Placing a *directory*
+      // there (not a file) turns an unvalidated, attacker-controlled read
+      // attempt into a loud, distinctive EISDIR failure -- proof the code
+      // actually tried to read at the escaped location -- versus a clean
+      // schema-validation error if knowledge_id is validated first, before
+      // any path is ever computed or touched.
+      const traversalKnowledgeId = `${"../".repeat(9)}sentinel-marker`;
+      const sentinelDir = path.join(root, "sentinel-marker.review.json");
+      await mkdir(sentinelDir, { recursive: true });
+
+      // `ingestProposalFileSchema` only requires `page` to be a plain object
+      // of unknown values -- it does NOT validate this nested knowledge_id's
+      // shape. Before this fix, the CLI cast `proposal.page` straight to
+      // `BusinessPageFrontmatter` (an unchecked `as unknown as` cast) and
+      // used this exact value to compute proposal paths and read an
+      // existing review from disk -- all before pageFrontmatterSchema.parse
+      // ever ran deep inside buildPromotionProposal.
+      const proposalPath = path.join(root, "proposal.json");
+      await writeFile(
+        proposalPath,
+        JSON.stringify({
+          ingest_id: INGEST_ID,
+          domain_id: domainId,
+          section: "concepts",
+          page: {
+            type: "business-concept",
+            title: "Escalated case",
+            description: "Defines when a support case enters escalation for Tier 2 handling.",
+            knowledge_id: traversalKnowledgeId,
+            owner: "owner@example.com",
+            last_reviewed: "2026-07-27",
+            tags: ["support", "escalation"],
+            related: [],
+            sources: [sourceId],
+            aliases: [],
+          },
+          body: "# Escalated case\n\nA case is escalated once it exceeds the approved SLA threshold.",
+          evidence: {
+            provider_status: "verified",
+            warnings: [],
+            uncertainties: [],
+            duplicate_decisions: [],
+          },
+          source_references: [
+            {
+              type: "source-reference",
+              title: "Source reference for escalation policy",
+              description: "Accepted evidence captured for this source during ingest.",
+              knowledge_id: sourceId,
+              owner: "owner@example.com",
+              last_reviewed: "2026-07-27",
+              tags: ["support", "source"],
+              related: [],
+              sources: [],
+              aliases: [],
+              source_url: "https://dev.azure.com/example/example/_git/example?path=/escalation-policy.md",
+              captured_on: "2026-07-27",
+              classification: "Internal",
+            },
+          ],
+          accepted_snapshots: [{ source_id: sourceId, source_version_id: sourceVersionId }],
+        }),
+        "utf8",
+      );
+
+      const proposeResult = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPath,
+        "--workspace",
+        root,
+      ]);
+      expect(proposeResult.code).toBe(1);
+      expect(proposeResult.stdout).toEqual([]);
+
+      // The failure must be a clean, structured schema-validation error
+      // (Zod's "invalid_input") -- not an EISDIR/filesystem error, which
+      // would prove an unvalidated read attempt reached the escaped
+      // sentinel path before validation ran.
+      const error = JSON.parse(proposeResult.stderr.join("\n")).error;
+      expect(error.code).toBe("invalid_input");
+      expect(error.code).not.toBe("EISDIR");
+
+      // The sentinel directory must remain completely untouched: still an
+      // empty directory, never read as a file.
+      expect(await readdir(sentinelDir)).toEqual([]);
+
+      // Fail closed before any proposal artifact is created anywhere under
+      // this ingest's promotion directory.
+      const promotionDir = path.join(root, "ingest", "batches", INGEST_ID.split(":")[1], "promotion");
+      await expect(access(promotionDir)).rejects.toBeTruthy();
+
+      // The registry must also remain untouched by this rejected attempt.
+      expect(await eventsFor(root, sourceVersionId, "promotion-proposed")).toHaveLength(0);
     });
   });
 
