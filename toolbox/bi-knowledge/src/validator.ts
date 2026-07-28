@@ -8,6 +8,7 @@ import {
 } from "./contracts.js";
 import type { LoadedBundle, LoadedDomain, LoadedPage } from "./loader.js";
 import { scanUnsafeContent, type SafetyConfig, defaultSafetyConfig } from "./safety.js";
+import { compareOrdinal } from "./source.js";
 
 const requiredOverviewHeadings = [
   "Business Overview",
@@ -251,8 +252,8 @@ function warning(code: string, message: string, sourcePath?: string, knowledgeId
 
 function compareIssues(left: ValidationIssue, right: ValidationIssue): number {
   return (
-    left.severity.localeCompare(right.severity) ||
-    (left.path ?? "").localeCompare(right.path ?? "") ||
-    left.code.localeCompare(right.code)
+    compareOrdinal(left.severity, right.severity) ||
+    compareOrdinal(left.path ?? "", right.path ?? "") ||
+    compareOrdinal(left.code, right.code)
   );
 }

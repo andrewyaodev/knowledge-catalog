@@ -22,6 +22,25 @@ export function sha256(content: string): string {
   return createHash("sha256").update(content, "utf8").digest("hex");
 }
 
+/**
+ * Deterministic, environment-independent string comparator for stable
+ * ordering (file listing, issue sorting). `String.prototype.localeCompare`
+ * without an explicit locale argument uses the host's default locale and
+ * collation, which can differ across machines, Node builds, and available
+ * ICU data -- the same two strings can sort differently on different
+ * environments. Comparing raw UTF-16 code units instead is fully
+ * deterministic everywhere.
+ */
+export function compareOrdinal(left: string, right: string): number {
+  if (left < right) {
+    return -1;
+  }
+  if (left > right) {
+    return 1;
+  }
+  return 0;
+}
+
 export class LocalKnowledgeSource implements KnowledgeSource {
   private readonly resolvedRoot: string;
 
@@ -54,7 +73,7 @@ export class LocalKnowledgeSource implements KnowledgeSource {
 
     const visit = async (directory: string): Promise<void> => {
       const entries = await readdir(directory, { withFileTypes: true });
-      for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+      for (const entry of entries.sort((left, right) => compareOrdinal(left.name, right.name))) {
         const absolute = path.join(directory, entry.name);
         if (entry.isDirectory()) {
           await visit(absolute);

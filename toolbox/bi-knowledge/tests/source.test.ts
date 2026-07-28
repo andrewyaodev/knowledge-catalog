@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 import type { KnowledgeSource, SourceFile } from "../src/contracts.js";
@@ -37,6 +39,61 @@ describe("local source", () => {
     expect(await source.listFiles("domains/customer-support")).toContain(
       "domains/customer-support/concepts/active-case.md",
     );
+  });
+
+  test("listFiles orders entries by deterministic code-unit comparison, not locale-dependent collation (rf1)", async () => {
+    // `localeCompare` without an explicit locale is inherently
+    // environment-dependent: its result can vary across machines, Node
+    // builds, and available ICU data. These five names are specifically
+    // chosen so that typical locale-aware collation (case-insensitive-ish,
+    // punctuation-lenient) and strict UTF-16 code-unit order disagree --
+    // proving `listFiles` uses the latter, deterministic ordering.
+    const root = await mkdtemp(path.join(os.tmpdir(), "source-order-"));
+    try {
+      const names = ["_Zeta.md", "alpha.md", "Beta.md", "10-numeric.md", "2-numeric.md"];
+      await mkdir(path.join(root, "entries"), { recursive: true });
+      for (const name of names) {
+        await writeFile(path.join(root, "entries", name), "content", "utf8");
+      }
+
+      const source = new LocalKnowledgeSource(root);
+      const listed = await source.listFiles("entries");
+
+      // Strict UTF-16 code-unit order: digits (0x30-0x39) < uppercase
+      // (0x41-0x5A) < underscore (0x5F) < lowercase (0x61-0x7A).
+      expect(listed).toEqual([
+        "entries/10-numeric.md",
+        "entries/2-numeric.md",
+        "entries/Beta.md",
+        "entries/_Zeta.md",
+        "entries/alpha.md",
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("listFiles orders subdirectories the same deterministic way as files", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "source-order-dirs-"));
+    try {
+      await mkdir(path.join(root, "entries", "_Zeta"), { recursive: true });
+      await mkdir(path.join(root, "entries", "alpha"), { recursive: true });
+      await mkdir(path.join(root, "entries", "Beta"), { recursive: true });
+      await writeFile(path.join(root, "entries", "_Zeta", "file.md"), "z", "utf8");
+      await writeFile(path.join(root, "entries", "alpha", "file.md"), "a", "utf8");
+      await writeFile(path.join(root, "entries", "Beta", "file.md"), "b", "utf8");
+
+      const source = new LocalKnowledgeSource(root);
+      const listed = await source.listFiles("entries");
+
+      expect(listed).toEqual([
+        "entries/Beta/file.md",
+        "entries/_Zeta/file.md",
+        "entries/alpha/file.md",
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 

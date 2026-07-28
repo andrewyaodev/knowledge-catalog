@@ -84,6 +84,33 @@ describe("governed catalog build", () => {
     expect(codes).toContain("unsafe_azure_devops_pat");
   });
 
+  test("orders issues by deterministic code-unit comparison, not locale-dependent collation (rf1)", async () => {
+    // `compareIssues` previously used `String.prototype.localeCompare`
+    // (environment-dependent) to order same-severity issues by path. These
+    // three unexpected-file paths are chosen so that typical locale-aware
+    // collation and strict UTF-16 code-unit order disagree (see
+    // tests/source.test.ts for the same divergence over file names),
+    // proving validateBundle's returned issue order is deterministic.
+    const memory = await MemorySource.from(new LocalKnowledgeSource(fixtureRoot));
+    memory.add("domains/customer-support/_zeta-notes.md", "Unclassified content.");
+    memory.add("domains/customer-support/alpha-notes.md", "Unclassified content.");
+    memory.add("domains/customer-support/Beta-notes.md", "Unclassified content.");
+
+    const bundle = await loadBundle(memory);
+    const catalog = buildCatalog(bundle, new Date("2026-07-24T00:00:00Z"));
+    const unexpectedFilePaths = validateBundle(bundle, catalog)
+      .filter((issue) => issue.code === "unexpected_source_file")
+      .map((issue) => issue.path);
+
+    // Strict UTF-16 code-unit order: uppercase 'B' (0x42) < underscore '_'
+    // (0x5F) < lowercase 'a' (0x61).
+    expect(unexpectedFilePaths).toEqual([
+      "domains/customer-support/Beta-notes.md",
+      "domains/customer-support/_zeta-notes.md",
+      "domains/customer-support/alpha-notes.md",
+    ]);
+  });
+
   test("rejects supersession cycles", async () => {
     const memory = await MemorySource.from(new LocalKnowledgeSource(fixtureRoot));
     memory.replace(
