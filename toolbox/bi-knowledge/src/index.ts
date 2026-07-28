@@ -13,6 +13,7 @@ export * from "./ingest/providers.js";
 export * from "./ingest/registry.js";
 export * from "./ingest/reports.js";
 export * from "./ingest/signatures.js";
+export * from "./ingest/soak.js";
 export * from "./frontmatter.js";
 export * from "./gap-store.js";
 export * from "./loader.js";

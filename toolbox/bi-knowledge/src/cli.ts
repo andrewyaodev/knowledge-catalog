@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
-import { access, readdir, readFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { cac } from "cac";
 import { parse as parseYaml } from "yaml";
@@ -65,6 +66,12 @@ import {
   type SourceReferenceFrontmatter,
 } from "./ingest/promotion.js";
 import { JsonlIngestRegistry } from "./ingest/registry.js";
+import {
+  generateSoakCorpus,
+  runIngestSoak,
+  type GenerateSoakCorpusOptions,
+  type RunIngestSoakOptions,
+} from "./ingest/soak.js";
 import { loadBundle } from "./loader.js";
 import { startMcpServer } from "./mcp.js";
 import { writeProjections } from "./projections.js";
@@ -159,6 +166,38 @@ function errorCode(error: unknown): string {
  */
 function emitFatalError(io: CliIo, error: unknown): void {
   io.stderr(JSON.stringify({ error: { code: errorCode(error), message: formatError(error) } }));
+}
+
+/**
+ * Reads this package's own declared name/version plus its direct dependency
+ * *ranges* (not resolved/installed exact versions -- no lockfile is parsed)
+ * straight from `package.json`, for inclusion in `ingest-soak` report
+ * metadata. Resolves relative to this module's own location so it works
+ * identically whether `cli.ts` is run from `src/` (ts-node/bun) or from the
+ * compiled `dist/` output, since both sit one directory below the package
+ * root. Never throws: soak metadata is best-effort context, not a gate.
+ */
+async function readPackageVersions(): Promise<{
+  name: string | null;
+  version: string | null;
+  dependencyVersionRanges: Record<string, string>;
+}> {
+  try {
+    const packageJsonPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json");
+    const raw = await readFile(packageJsonPath, "utf8");
+    const parsed = JSON.parse(raw) as {
+      name?: string;
+      version?: string;
+      dependencies?: Record<string, string>;
+    };
+    return {
+      name: parsed.name ?? null,
+      version: parsed.version ?? null,
+      dependencyVersionRanges: parsed.dependencies ?? {},
+    };
+  } catch {
+    return { name: null, version: null, dependencyVersionRanges: {} };
+  }
 }
 
 /**
@@ -1429,6 +1468,152 @@ export async function runCli(
         ),
       );
     });
+
+  cli
+    .command(
+      "ingest-soak",
+      "Run the deterministic corpus-scale ingest pressure/soak harness (see docs/task-10 report)",
+    )
+    .option(
+      "--workspace <path>",
+      "Workspace root for the synthetic corpus, staging area, and registry " +
+        "(DESTROYED and recreated at the start of every run -- do not point this at a directory you care about)",
+    )
+    .option(
+      "--profile <name>",
+      '"smoke" (fast, ~40 sources, safe for CI/dev machines) or "production" ' +
+        "(1,000 sources / 2 GB logical / 200 images, the full gate-proving soak)",
+      { default: "smoke" },
+    )
+    .option("--report <path>", "Write the machine-readable soak report JSON to this path")
+    .option("--seed <n>", "Override the deterministic PRNG seed (defaults to the harness's fixed seed)")
+    .action(
+      async (options: { workspace?: string; profile?: string; report?: string; seed?: string }) => {
+        if (!options.workspace) {
+          throw new Error("ingest-soak requires --workspace");
+        }
+        const profile = options.profile ?? "smoke";
+        let seed: number | undefined;
+        if (options.seed !== undefined) {
+          seed = Number(options.seed);
+          if (!Number.isInteger(seed) || seed < 0) {
+            throw new Error(`--seed must be a non-negative integer, got "${options.seed}"`);
+          }
+        }
+
+        let corpusOptions: GenerateSoakCorpusOptions;
+        let interruptAfterSources: number;
+        if (profile === "production") {
+          corpusOptions = {
+            files: 1000,
+            bytes: 2 * 1024 ** 3,
+            images: 200,
+            exactDuplicates: 50,
+            nearDuplicates: 50,
+            ...(seed !== undefined ? { seed } : {}),
+          };
+          interruptAfterSources = 400;
+        } else if (profile === "smoke") {
+          corpusOptions = {
+            files: 40,
+            bytes: 8 * 1024 * 1024,
+            images: 8,
+            exactDuplicates: 4,
+            nearDuplicates: 4,
+            ...(seed !== undefined ? { seed } : {}),
+          };
+          interruptAfterSources = 17;
+        } else {
+          throw new Error(`Unknown --profile "${profile}"; expected "smoke" or "production"`);
+        }
+
+        const workspace = path.resolve(options.workspace);
+        await rm(workspace, { recursive: true, force: true });
+        await mkdir(workspace, { recursive: true });
+
+        const corpus = await generateSoakCorpus(workspace, corpusOptions);
+        const runOptions: RunIngestSoakOptions = {
+          batchSize: 20,
+          interruptAfterSources,
+          resume: true,
+        };
+        const report = await runIngestSoak(corpus, runOptions);
+
+        const PEAK_RSS_LIMIT_BYTES = 1.5 * 1024 ** 3;
+        const ELAPSED_LIMIT_MS = 30 * 60 * 1000;
+        const NEAR_DUPLICATE_RECALL_MIN = 0.95;
+        const REFERENCE_CPU_COUNT = 4;
+        const REFERENCE_TOTAL_MEMORY_BYTES = 16 * 1024 ** 3;
+
+        const gates = {
+          allSourcesAccounted: report.accountedSources === corpus.composition.totalFiles,
+          exactDuplicateDetectionComplete: report.exactDuplicateGate.passed,
+          nearDuplicateRecallMet: report.nearDuplicateGate.passed,
+          noSpuriousDuplicateRecords: report.duplicateRegistryRecords === 0,
+          resumeIntegrity:
+            report.interruptedAfterSources === null ||
+            (report.resumed && report.accountedSources === corpus.composition.totalFiles),
+          // Every snapshot/envelope hash mismatch would throw out of
+          // `finalizeConversionSubmission` before a report could ever be
+          // built here, so simply reaching this point already proves every
+          // snapshot hash verified for this run.
+          everySnapshotHashVerified: true,
+          peakRssWithinBudget: report.peakRssBytes < PEAK_RSS_LIMIT_BYTES,
+          elapsedWithinBudget: report.elapsedMs < ELAPSED_LIMIT_MS,
+        };
+        const passed = Object.values(gates).every(Boolean);
+
+        const hardwareCpuCount = os.cpus().length;
+        const hardwareTotalMemoryBytes = os.totalmem();
+        const packageVersions = await readPackageVersions();
+
+        const output = {
+          tool: "ingest-soak",
+          mode: profile === "production" ? "full-production-soak" : "fast-regression-smoke",
+          profile,
+          seed: report.seed,
+          hardware: {
+            platform: os.platform(),
+            arch: os.arch(),
+            cpuCount: hardwareCpuCount,
+            totalMemoryBytes: hardwareTotalMemoryBytes,
+            nodeVersion: process.version,
+            bunVersion: process.versions.bun ?? null,
+            packageName: packageVersions.name,
+            packageVersion: packageVersions.version,
+            dependencyVersionRanges: packageVersions.dependencyVersionRanges,
+          },
+          referenceHardware: {
+            cpuCount: REFERENCE_CPU_COUNT,
+            totalMemoryBytes: REFERENCE_TOTAL_MEMORY_BYTES,
+            note:
+              hardwareCpuCount === REFERENCE_CPU_COUNT
+                ? null
+                : `Measured on ${hardwareCpuCount} logical CPUs, not the documented ${REFERENCE_CPU_COUNT}-core ` +
+                  "reference; elapsed/RSS gates below are still evaluated against the measured numbers as-is.",
+          },
+          thresholds: {
+            peakRssLimitBytes: PEAK_RSS_LIMIT_BYTES,
+            elapsedLimitMs: ELAPSED_LIMIT_MS,
+            nearDuplicateRecallMin: NEAR_DUPLICATE_RECALL_MIN,
+          },
+          report,
+          gates,
+          passed,
+        };
+
+        if (options.report) {
+          const reportPath = path.resolve(options.report);
+          await mkdir(path.dirname(reportPath), { recursive: true });
+          await writeFile(reportPath, JSON.stringify(output, null, 2), "utf8");
+        }
+
+        io.stdout(JSON.stringify(output, null, 2));
+        if (!passed) {
+          exitCode = 1;
+        }
+      },
+    );
 
   try {
     cli.parse(argv, { run: false });

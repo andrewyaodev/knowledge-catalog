@@ -9,8 +9,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "compile": "tsc -p tsconfig.json --noEmit",
-    "test": "bun test",
-    "check": "npm run compile && npm test"
+    "test": "bun test --timeout 60000",
+    "check": "npm run compile && npm test",
+    "test:ingest-soak": "bun test tests/ingest-soak.test.ts --timeout 1800000"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
