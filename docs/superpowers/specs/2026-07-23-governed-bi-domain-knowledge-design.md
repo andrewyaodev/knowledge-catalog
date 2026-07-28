@@ -1,8 +1,8 @@
 # Governed BI Domain Knowledge Design
 
-**Status:** Approved direction; target-state design  
-**Scale target:** 10–20 business domains, thousands of pages, and dozens of contributors  
-**Source design:** `designs/ms-bi-domain-knowledge/DESIGN.md`  
+**Status:** Approved direction; target-state design
+**Scale target:** 10–20 business domains, thousands of pages, and dozens of contributors
+**Source design:** `designs/ms-bi-domain-knowledge/DESIGN.md`
 **Evaluation:** `designs/ms-bi-domain-knowledge/EVALUATION.md`
 
 ## 1. Decision

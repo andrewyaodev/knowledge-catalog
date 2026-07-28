@@ -459,6 +459,7 @@ describe("ingest-e2e", () => {
 
       const conceptPage = boundaryDomain.pages.find((p) => p.metadata.knowledge_id === pageKnowledgeId);
       expect(conceptPage).toBeDefined();
+      expect(conceptPage!.freshness).toBe("current");
       // Prove lineage: concept.sources references the actual ingested Markdown source_id.
       expect(conceptPage!.metadata.type).toBe("business-concept");
       if (conceptPage!.metadata.type === "business-concept") {

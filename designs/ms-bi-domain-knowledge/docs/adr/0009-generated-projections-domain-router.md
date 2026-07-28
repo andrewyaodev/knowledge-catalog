@@ -31,4 +31,3 @@ each consumer to receive the format it needs.
 - Lexical search is the default; vector search requires benchmark evidence.
 - The existing Markdown MCP tools may remain low-level adapters but do not satisfy
   the router contract.
-

@@ -27,4 +27,3 @@ attest that the content remains correct.
   members.
 - Stale content remains retrievable with a warning.
 - Policy bypasses follow an auditable exception process.
-

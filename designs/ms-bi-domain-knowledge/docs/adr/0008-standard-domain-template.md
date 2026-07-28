@@ -37,4 +37,3 @@ decision versus rule.
 - `index.md` provides the Overview and guided investigation paths.
 - The build enforces type-to-section placement.
 - A flat domain folder remains valid only for the superseded MVP design.
-
