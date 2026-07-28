@@ -51,8 +51,8 @@ npm run check
 npm run build
 ```
 
-`npm run check` runs `compile` then `bun test` (all unit and integration tests except
-the soak harness). It does **not** run the 2-GB production soak profile. Use the
+`npm run check` runs `compile` then `bun test`, including the lightweight soak
+regression tests. It does **not** run the 2-GB production soak profile. Use the
 separate `test:ingest-soak` script to run the full pressure test:
 
 ```powershell
