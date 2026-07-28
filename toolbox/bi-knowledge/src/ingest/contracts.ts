@@ -125,7 +125,24 @@ export const sourceEnvelopeSchema = z.strictObject({
     summary: z.string().min(20).max(1000),
     warnings: z.array(z.string().min(1).max(1000)).max(100),
     uncertainties: z.array(z.string().min(1).max(1000)).max(100),
-    staged_binary_deleted_at: z.iso.datetime().nullable(),
+    // Deprecated: always `null`. Retained only for backward-compatible
+    // parsing of the field name on already-durable envelopes -- NOT a live,
+    // populated timestamp. This envelope is written, reopened, and
+    // hash-verified as durable, immutable conversion evidence strictly
+    // before the source version's staged binary is ever deleted (see
+    // `IngestBatchCoordinator.markConversionDurable` in
+    // ../ingest/batch.ts, which appends the durable `converted` registry
+    // event and only then removes the staged file). Truthfully recording
+    // the deletion moment here would require mutating an
+    // already-verified-immutable envelope file after that later deletion,
+    // which this codebase deliberately never does. Automatic tracking of
+    // staged-binary deletion inside the envelope is therefore deferred/not
+    // implemented; the registry's append-only `converted` event (and the
+    // staged binary's actual absence from disk) is the authoritative,
+    // truthful evidence that cleanup occurred. The schema enforces `null`
+    // here (rather than merely documenting it) so no future change can
+    // silently start writing a false timestamp.
+    staged_binary_deleted_at: z.null(),
   }),
   promotion: z.strictObject({
     candidate_domain_ids: z.array(z.string().min(1)).max(20),
