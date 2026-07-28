@@ -64,6 +64,22 @@ function manifestYamlMulti(sourcePaths: readonly string[], ingestId: string): st
   return lines.join("\n");
 }
 
+/**
+ * Writes `content` to the exact Markdown path a request's durable
+ * conversion request declares as its output -- the `converted.md` sibling
+ * of `envelopePath`. `ingest-finalize` now fails closed unless a
+ * submission's `markdown_path` matches this exact declared path (see
+ * `declaredMarkdownPathFor` in `src/ingest/conversion.ts`), so every test
+ * that drives `ingest-finalize` through the real CLI must place its
+ * simulated Copilot conversion output here rather than an arbitrary path.
+ */
+async function writeDeclaredMarkdown(envelopePath: string, content: string): Promise<string> {
+  const declaredPath = path.join(path.dirname(envelopePath), "converted.md");
+  await mkdir(path.dirname(declaredPath), { recursive: true });
+  await writeFile(declaredPath, content, "utf8");
+  return declaredPath;
+}
+
 /** The ingest pipeline's own per-manifest ceiling (`MAX_BATCH_FILES` in `contracts.ts`). */
 const MAX_MANIFEST_SOURCES = 20;
 
@@ -117,8 +133,7 @@ async function buildFinalizedEvidence(
     for (let i = 0; i < prepared.requests.length; i += 1) {
       const request = prepared.requests[i];
       const body = batchBodies[i];
-      const convertedPath = path.join(root, `converted-${request.source_version_id}.md`);
-      await writeFile(convertedPath, body, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(request.envelope_path, body);
       const submissionPath = path.join(root, `submission-${request.source_version_id}.json`);
       await writeFile(
         submissionPath,
@@ -317,10 +332,10 @@ describe("ingest-evaluate CLI", () => {
       ]);
       expect(prepareResult.code).toBe(0);
       const prepared = jsonOutput(prepareResult);
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } =
+        prepared.requests[0];
 
-      const convertedPath = path.join(root, "discarded-converted.md");
-      await writeFile(convertedPath, body, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, body);
       const submissionPath = path.join(root, "discarded-submission.json");
       await writeFile(
         submissionPath,

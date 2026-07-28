@@ -32,6 +32,7 @@ import {
 import { AzureDevOpsIngestProvider, type AzureDevOpsIngestPolicy } from "./ingest/ado-provider.js";
 import {
   assertReopenedEnvelopeMatchesMarkdown,
+  declaredMarkdownPathFor,
   finalizeConversionSubmission,
   writeConversionRequest,
   type FinalizeConversionProviderMetadata,
@@ -848,6 +849,27 @@ export async function runCli(
           ),
         );
         return;
+      }
+
+      // Fail closed BEFORE any durable state change or file read: a
+      // submission's `markdown_path` is caller-supplied and must never be
+      // trusted to point at an arbitrary file. It must resolve to exactly
+      // the one Markdown path this exact source version's own durable
+      // request declared (`output.markdown_path`, itself deterministically
+      // derived from the recovered request's `envelopePath`) -- never a
+      // different, external, or traversal-crafted path. A single exact-path
+      // allowlist check naturally rejects mismatches, traversal attempts,
+      // and any path outside the workspace in one place, without ever
+      // reading the submitted path first.
+      const declaredMarkdownPath = path.resolve(declaredMarkdownPathFor(request.envelopePath));
+      const resolvedSubmittedMarkdownPath = path.resolve(submission.markdown_path);
+      if (resolvedSubmittedMarkdownPath !== declaredMarkdownPath) {
+        const mismatchError = new Error(
+          `Submission markdown_path "${submission.markdown_path}" does not match the request-declared ` +
+            `conversion output path for source version "${submission.source_version_id}"`,
+        );
+        mismatchError.name = "declared_output_mismatch";
+        throw mismatchError;
       }
 
       // Retry-safe: a prior finalize attempt may have already advanced this

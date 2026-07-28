@@ -95,6 +95,22 @@ function manifestYamlMulti(sourcePaths: readonly string[]): string {
   return lines.join("\n");
 }
 
+/**
+ * Writes `content` to the exact Markdown path a request's durable
+ * conversion request declares as its output -- the `converted.md` sibling
+ * of `envelopePath`. `ingest-finalize` now fails closed unless a
+ * submission's `markdown_path` matches this exact declared path (see
+ * `declaredMarkdownPathFor` in `src/ingest/conversion.ts`), so every test
+ * that drives `ingest-finalize` through the real CLI must place its
+ * simulated Copilot conversion output here rather than an arbitrary path.
+ */
+async function writeDeclaredMarkdown(envelopePath: string, content: string): Promise<string> {
+  const declaredPath = path.join(path.dirname(envelopePath), "converted.md");
+  await mkdir(path.dirname(declaredPath), { recursive: true });
+  await writeFile(declaredPath, content, "utf8");
+  return declaredPath;
+}
+
 describe("ingest CLI", () => {
   test("prepares a local Markdown conversion request", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "ingest-cli-"));
@@ -148,12 +164,11 @@ describe("ingest CLI", () => {
       expect(prepared.requests).toHaveLength(1);
       expect(prepared.reused).toHaveLength(0);
       expect(prepared.failures).toHaveLength(0);
-      const { source_id: sourceId, source_version_id: sourceVersionId, request_path: requestPath } =
+      const { source_id: sourceId, source_version_id: sourceVersionId, request_path: requestPath, envelope_path: envelopePath } =
         prepared.requests[0];
       await assertExists(requestPath);
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -310,10 +325,9 @@ describe("ingest CLI", () => {
         root,
       ]);
       const prepared = jsonOutput(prepareResult);
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -443,8 +457,7 @@ describe("ingest CLI", () => {
       expect(requestB).toBeTruthy();
 
       const finalizeOne = async (request: any, markdownBody: string) => {
-        const convertedPath = path.join(root, `converted-${request.source_id.split(":")[1]}.md`);
-        await writeFile(convertedPath, markdownBody, "utf8");
+        const convertedPath = await writeDeclaredMarkdown(request.envelope_path, markdownBody);
         const submissionPath = path.join(root, `submission-${request.source_id.split(":")[1]}.json`);
         await writeFile(
           submissionPath,
@@ -638,10 +651,9 @@ describe("ingest CLI", () => {
         root,
       ]);
       const prepared = jsonOutput(prepareResult);
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -787,10 +799,9 @@ describe("ingest CLI", () => {
         root,
       ]);
       const prepared = jsonOutput(prepareResult);
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -885,10 +896,9 @@ describe("ingest CLI", () => {
       const prepared = jsonOutput(
         await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
       );
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -959,10 +969,9 @@ describe("ingest CLI", () => {
       const prepared = jsonOutput(
         await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
       );
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -1011,10 +1020,9 @@ describe("ingest CLI", () => {
       const prepared = jsonOutput(
         await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
       );
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -1063,10 +1071,9 @@ describe("ingest CLI", () => {
       const prepared = jsonOutput(
         await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
       );
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -1134,12 +1141,15 @@ describe("ingest CLI", () => {
         source_id: sourceId,
         source_version_id: sourceVersionId,
         request_path: requestPath,
+        envelope_path: envelopePath,
       } = prepared.requests[0];
 
       // Drive the source version into "converting" (durably recorded) via a
-      // submission that fails content validation, mirroring the retry-safe
-      // finalize flow -- then remove the request file that prepare wrote.
-      const missingMarkdownPath = path.join(root, "converted-missing.md");
+      // submission that points at the correct, declared markdown path but
+      // whose content Copilot never actually wrote there yet -- mirroring
+      // the retry-safe finalize flow -- then remove the request file that
+      // prepare wrote.
+      const missingMarkdownPath = path.join(path.dirname(envelopePath), "converted.md");
       const badSubmissionPath = path.join(root, "submission-bad.json");
       await writeFile(
         badSubmissionPath,
@@ -1187,10 +1197,9 @@ describe("ingest CLI", () => {
       const prepared = jsonOutput(
         await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
       );
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -1264,10 +1273,9 @@ describe("ingest CLI", () => {
       const prepared = jsonOutput(
         await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
       );
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -1394,10 +1402,9 @@ describe("ingest CLI", () => {
       const prepared = jsonOutput(
         await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
       );
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -1518,10 +1525,9 @@ describe("ingest CLI", () => {
       const prepared = jsonOutput(
         await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
       );
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -1641,10 +1647,9 @@ describe("ingest CLI", () => {
       const prepared = jsonOutput(
         await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
       );
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -1868,10 +1873,9 @@ describe("ingest CLI", () => {
         root,
       ]);
       const prepared = jsonOutput(prepareResult);
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } = prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission.json");
       await writeFile(
         submissionPath,
@@ -1965,15 +1969,16 @@ describe("ingest CLI", () => {
       const prepared = jsonOutput(
         await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
       );
-      const { source_id: sourceId, source_version_id: sourceVersionId, staged_path: stagedPath } =
+      const { source_id: sourceId, source_version_id: sourceVersionId, staged_path: stagedPath, envelope_path: envelopePath } =
         prepared.requests[0];
 
-      // First attempt: the submission points at a markdown file that was
-      // never written. This must fail *after* the source version has
-      // already legally advanced to "converting" (validation failures are
-      // discovered only once the coordinator has durably recorded that
-      // conversion began), not before.
-      const missingMarkdownPath = path.join(root, "converted-missing.md");
+      // First attempt: the submission points at the correct, declared
+      // markdown path, but Copilot has not actually written anything there
+      // yet. This must fail *after* the source version has already legally
+      // advanced to "converting" (validation failures are discovered only
+      // once the coordinator has durably recorded that conversion began),
+      // not before.
+      const missingMarkdownPath = path.join(path.dirname(envelopePath), "converted.md");
       const badSubmissionPath = path.join(root, "submission-bad.json");
       await writeFile(
         badSubmissionPath,
@@ -2007,10 +2012,10 @@ describe("ingest CLI", () => {
       await assertExists(stagedPath);
 
       // Second, corrected attempt: same source version, now with real
-      // markdown content. The prior "converting" event must be reused, not
-      // duplicated, and this must succeed.
-      const convertedPath = path.join(root, "converted-retry.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      // markdown content written to the same declared path. The prior
+      // "converting" event must be reused, not duplicated, and this must
+      // succeed.
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const goodSubmissionPath = path.join(root, "submission-good.json");
       await writeFile(
         goodSubmissionPath,
@@ -2060,10 +2065,10 @@ describe("ingest CLI", () => {
       const prepared = jsonOutput(
         await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
       );
-      const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } =
+        prepared.requests[0];
 
-      const convertedPath = path.join(root, "converted-replay.md");
-      await writeFile(convertedPath, markdownBody, "utf8");
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
       const submissionPath = path.join(root, "submission-replay.json");
       await writeFile(
         submissionPath,
@@ -2179,6 +2184,94 @@ describe("ingest CLI", () => {
       expect(cleanupResult.code).toBe(0);
       expect(jsonOutput(cleanupResult).status).toBe("discarded");
       await assertMissing(stagedPath);
+    });
+  });
+
+  test("ingest-finalize rejects a submission whose markdown_path points outside the request-declared conversion output, before any durable state changes", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "external-path-notes.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody = "# External path notes\n\nEvidence that must not be read from an undeclared path.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId, staged_path: stagedPath } =
+        prepared.requests[0];
+
+      // An attacker- or mistake-controlled markdown_path pointing at an
+      // arbitrary external file this batch never declared as its output --
+      // not the request's reserved `ingest/snapshots/.../converted.md`.
+      const externalPath = path.join(root, "external-secret.md");
+      await writeFile(externalPath, "# Not the declared conversion output\n\nThis must never be read.\n", "utf8");
+
+      const submissionPath = path.join(root, "submission-external.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: externalPath,
+          summary: "Submission whose markdown_path deliberately does not match the declared output.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+
+      const finalizeResult = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        submissionPath,
+        "--workspace",
+        root,
+      ]);
+      expect(finalizeResult.code).toBe(1);
+      const stderrJoined = finalizeResult.stderr.join("\n");
+      expect(stderrJoined).toContain("markdown_path");
+
+      // Fail-closed: zero durable conversion state -- the source version must
+      // still be exactly "fingerprinted" (never advanced to "converting"),
+      // and the staged binary must be untouched.
+      const convertingEvents = await eventsFor(root, sourceVersionId, "converting");
+      expect(convertingEvents).toHaveLength(0);
+      const convertedEvents = await eventsFor(root, sourceVersionId, "converted");
+      expect(convertedEvents).toHaveLength(0);
+      await assertExists(stagedPath);
+
+      // Also reject a traversal-style markdown_path that resolves outside the
+      // workspace entirely, using the exact same fail-closed comparison.
+      const traversalPath = path.join(root, "..", "outside-workspace.md");
+      const submissionTraversalPath = path.join(root, "submission-traversal.json");
+      await writeFile(
+        submissionTraversalPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: traversalPath,
+          summary: "Submission whose markdown_path attempts to traverse outside the workspace.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      const traversalResult = await invokeCli([
+        "ingest-finalize",
+        "--submission",
+        submissionTraversalPath,
+        "--workspace",
+        root,
+      ]);
+      expect(traversalResult.code).toBe(1);
+      expect(await eventsFor(root, sourceVersionId, "converting")).toHaveLength(0);
     });
   });
 
@@ -2301,13 +2394,12 @@ describe("ingest CLI", () => {
         expect(prepared.failures).toHaveLength(0);
         expect(prepared.requests).toHaveLength(1);
         expect(fetchCalls).toBe(1);
-        const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+        const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } =
+          prepared.requests[0];
 
-        const convertedPath = path.join(root, "converted.md");
-        await writeFile(
-          convertedPath,
+        const convertedPath = await writeDeclaredMarkdown(
+          envelopePath,
           "# Report\n\n## Page 1\n\nConverted body from an HTTPS source.\n",
-          "utf8",
         );
         const submissionPath = path.join(root, "submission.json");
         await writeFile(
@@ -2410,13 +2502,12 @@ describe("ingest CLI", () => {
         expect(prepared.requests).toHaveLength(1);
         expect(fetchCalls).toBe(1);
         expect(tokenCalls).toBe(1);
-        const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+        const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } =
+          prepared.requests[0];
 
-        const convertedPath = path.join(root, "converted.md");
-        await writeFile(
-          convertedPath,
+        const convertedPath = await writeDeclaredMarkdown(
+          envelopePath,
           "# Policy\n\n## Page 1\n\nConverted body from an Azure DevOps Git source.\n",
-          "utf8",
         );
         const submissionPath = path.join(root, "submission.json");
         await writeFile(
@@ -2516,10 +2607,13 @@ describe("ingest CLI", () => {
         expect(prepared.requests).toHaveLength(1);
         expect(fetchCalls).toBe(1);
         expect(tokenCalls).toBe(1);
-        const { source_id: sourceId, source_version_id: sourceVersionId } = prepared.requests[0];
+        const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } =
+          prepared.requests[0];
 
-        const convertedPath = path.join(root, "converted.md");
-        await writeFile(convertedPath, "# Policy\n\nConverted body from an Azure DevOps Wiki source.\n", "utf8");
+        const convertedPath = await writeDeclaredMarkdown(
+          envelopePath,
+          "# Policy\n\nConverted body from an Azure DevOps Wiki source.\n",
+        );
         const submissionPath = path.join(root, "submission.json");
         await writeFile(
           submissionPath,

@@ -356,6 +356,25 @@ export interface FinalizeConversionResult {
 }
 
 /**
+ * Deterministically derives the one, reserved Markdown output path a
+ * conversion request declares for `envelopePath`'s exact source version --
+ * the sibling `converted.md` living beside where the eventual
+ * `SourceEnvelope` itself will be written. This is the single source of
+ * truth for "where is this source version's conversion output allowed to
+ * come from": `writeConversionRequest` documents it to Copilot as
+ * `output.markdown_path`, and `ingest-finalize` independently recomputes it
+ * from the exact same recovered `envelopePath` to fail closed on any
+ * submission whose `markdown_path` does not match exactly (see the Task N
+ * review finding this closes: a submission's `markdown_path` must never be
+ * trusted to point at an arbitrary, attacker- or mistake-controlled file).
+ * Never touches the filesystem; both callers still resolve and compare the
+ * result themselves before any read.
+ */
+export function declaredMarkdownPathFor(envelopePath: string): string {
+  return path.join(path.dirname(envelopePath), "converted.md");
+}
+
+/**
  * Writes a durable, atomic JSON descriptor telling Copilot exactly what to
  * convert and where to write its output. This is the entire "handoff": it
  * never calls a model or cloud conversion API itself, and it never reads
@@ -392,7 +411,7 @@ export async function writeConversionRequest(input: WriteConversionRequestInput)
       "For images and slides, separate visible text, structured relationships (nodes, connections, and groups), narrative description, and explicit uncertainty into distinct sections.",
     ],
     output: {
-      markdown_path: path.join(snapshotDir, "converted.md"),
+      markdown_path: declaredMarkdownPathFor(request.envelopePath),
       submission_path: path.join(snapshotDir, "submission.json"),
     },
   };
