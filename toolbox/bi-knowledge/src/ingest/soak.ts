@@ -712,7 +712,6 @@ export async function runIngestSoak(
   const processedFingerprints: ProcessedFingerprint[] = [];
   const failures: Array<{ path: string; message: string }> = [];
   let finalizedCount = 0;
-  let duplicateRegistryRecords = 0;
 
   async function processRequest(request: ConversionRequest, file: SoakCorpusFile): Promise<void> {
     const fromStatus = latestStatusForVersion(registry, request.sourceVersionId);
@@ -785,7 +784,6 @@ export async function runIngestSoak(
     };
 
     const prepared = await coordinator.prepare(batchInput);
-    duplicateRegistryRecords += prepared.reused.length;
     for (const failure of prepared.failures) {
       failures.push({ path: failure.retainedInputPath, message: failure.message });
     }
@@ -866,6 +864,16 @@ export async function runIngestSoak(
     maxSimHashDistance,
   );
 
+  // Computed once, from the final registry state, after every batch (and
+  // any resume pass) has finished -- an authoritative count of genuinely
+  // duplicated fingerprinted rows (the same canonical_locator + raw_sha256
+  // recorded under more than one distinct source_version_id), never merely
+  // `prepared.reused.length` (which counts something different: sources a
+  // `prepare()` call recognized as already durably converted, and which
+  // creates zero new registry rows in the first place -- it cannot stand in
+  // for "did resume ever accidentally duplicate registry evidence").
+  const duplicateRegistryRecords = countDuplicateFingerprintRegistryRows(registry);
+
   const finishedAt = new Date().toISOString();
   const elapsedMs = Number(process.hrtime.bigint() - startHrTime) / 1_000_000;
 
@@ -893,13 +901,60 @@ export async function runIngestSoak(
 }
 
 /**
- * For every exact- and near-duplicate pair in the corpus whose both members
- * were finalized, checks whether calling `analyzeDuplicates` against one
- * member (excluding its own fingerprint from the "known" set) actually
- * surfaces the other member as a candidate of the expected kind
- * (`already-ingested` for exact pairs, `possible-duplicate` for near
- * pairs). Reports recall as `observed / expected` for each gate, matching
- * the brief's 100%-exact / >=95%-near thresholds.
+ * Counts genuinely duplicated `fingerprinted` registry rows: the same
+ * `(canonical_locator, raw_sha256)` pair recorded under more than one
+ * distinct `source_version_id`. Reaching `fingerprinted` a second time
+ * under a brand-new id for a source that already has durable fingerprint
+ * evidence would mean some caller (for example a buggy resume path)
+ * re-staged and re-recorded a file `prepare()`'s own reuse detection
+ * should have recognized as already tracked -- exactly the kind of
+ * resume/idempotency defect this metric exists to catch. Every extra
+ * `source_version_id` beyond the first sharing a given fingerprint counts
+ * as one duplicate row.
+ */
+function countDuplicateFingerprintRegistryRows(registry: JsonlIngestRegistry): number {
+  const sourceVersionIdsByFingerprint = new Map<string, Set<string>>();
+
+  for (const event of registry.allEvents()) {
+    if (event.to_status !== "fingerprinted") {
+      continue;
+    }
+    const canonicalLocator = stringOrNull(event.detail.canonical_locator);
+    const rawSha256 = stringOrNull(event.detail.raw_sha256);
+    if (!canonicalLocator || !rawSha256) {
+      continue;
+    }
+    const key = `${canonicalLocator}\u0000${rawSha256}`;
+    const bucket = sourceVersionIdsByFingerprint.get(key) ?? new Set<string>();
+    bucket.add(event.source_version_id);
+    sourceVersionIdsByFingerprint.set(key, bucket);
+  }
+
+  let duplicateRows = 0;
+  for (const bucket of sourceVersionIdsByFingerprint.values()) {
+    if (bucket.size > 1) {
+      duplicateRows += bucket.size - 1;
+    }
+  }
+  return duplicateRows;
+}
+
+/**
+ * For every exact- and near-duplicate pair seeded into the corpus, checks
+ * whether calling `analyzeDuplicates` against one finalized member
+ * (excluding its own fingerprint from the "known" set) actually surfaces
+ * the other member as a candidate of the expected kind (`already-ingested`
+ * for exact pairs, `possible-duplicate` for near pairs). Reports recall as
+ * `observed / expected` for each gate, matching the brief's 100%-exact /
+ * >=95%-near thresholds.
+ *
+ * Every seeded pair counts toward `expected`, including one whose member(s)
+ * were never finalized (for example left mid-flight by an interrupted,
+ * non-resumed soak run) -- such a pair can never possibly be recalled and
+ * must count as an outright miss, not be silently excluded from the
+ * denominator, which would otherwise artificially inflate the reported
+ * recall ratio. A gate with zero seeded pairs (`expected === 0`) measured
+ * nothing at all and must never be reported as a (vacuous) pass.
  */
 function computeDuplicateGates(
   corpus: SoakCorpus,
@@ -933,16 +988,21 @@ function computeDuplicateGates(
     const isExact = pairKey.startsWith("exact-");
     const fileA = members[0]!;
     const fileB = members[1]!;
-    const entryA = byCanonicalLocator.get(fileA.path);
-    const entryB = byCanonicalLocator.get(fileB.path);
-    if (!entryA || !entryB) {
-      continue;
-    }
 
+    // The pair was genuinely seeded regardless of whether either member
+    // ever got finalized -- it always counts toward the denominator.
     if (isExact) {
       exactExpected += 1;
     } else {
       nearExpected += 1;
+    }
+
+    const entryA = byCanonicalLocator.get(fileA.path);
+    const entryB = byCanonicalLocator.get(fileB.path);
+    if (!entryA || !entryB) {
+      // A member that was never finalized can never be recalled -- an
+      // outright miss, not an exclusion from `expected`.
+      continue;
     }
 
     const known = processedFingerprints
@@ -963,21 +1023,23 @@ function computeDuplicateGates(
     }
   }
 
-  const exactRecall = exactExpected === 0 ? 1 : exactObserved / exactExpected;
-  const nearRecall = nearExpected === 0 ? 1 : nearObserved / nearExpected;
+  // A zero-denominator gate measured nothing at all: report 0% recall and
+  // never let it pass, rather than the previous vacuous 100%/pass.
+  const exactRecall = exactExpected === 0 ? 0 : exactObserved / exactExpected;
+  const nearRecall = nearExpected === 0 ? 0 : nearObserved / nearExpected;
 
   return {
     exactDuplicateGate: {
       expected: exactExpected,
       observed: exactObserved,
       recallRatio: exactRecall,
-      passed: exactRecall >= 1,
+      passed: exactExpected > 0 && exactRecall >= 1,
     },
     nearDuplicateGate: {
       expected: nearExpected,
       observed: nearObserved,
       recallRatio: nearRecall,
-      passed: nearRecall >= 0.95,
+      passed: nearExpected > 0 && nearRecall >= 0.95,
     },
   };
 }
