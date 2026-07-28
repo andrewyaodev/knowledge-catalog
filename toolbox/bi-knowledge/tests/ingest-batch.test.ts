@@ -4,6 +4,8 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:f
 import os from "node:os";
 import path from "node:path";
 
+import { parse as parseYaml } from "yaml";
+
 import { IngestBatchCoordinator, isLegalTransition, type ProviderRegistry } from "../src/ingest/batch.js";
 import { MAX_SOURCE_BYTES, type SourceLocator } from "../src/ingest/contracts.js";
 import {
@@ -1265,6 +1267,102 @@ describe("ingest batch coordinator", () => {
       expect(pathForVersionB).toBe(
         path.join(root, "ingest", "snapshots", idSuffix(sourceId), idSuffix(versionB), "envelope.json"),
       );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("prepare() durably writes an immutable per-source-version request JSON before completing the aggregate manifest, for every newly fingerprinted source", async () => {
+    // Task-N review finding #1: finalize/cleanup/validate must be able to
+    // recover a source version's ConversionRequest from durable per-version
+    // evidence alone, even if the aggregate manifest.yaml is later replaced,
+    // corrupted, or lost to a crash. `prepare()` itself must write this
+    // evidence -- not merely a separate CLI step that runs after prepare()
+    // returns -- so it exists even if the process dies immediately after
+    // `prepare()` resolves and before any later step runs.
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-request-evidence-"));
+    try {
+      const filePath = path.join(root, "doc.md");
+      await writeFile(filePath, "# Durable request evidence\n\nMust survive independently of manifest.yaml.", "utf8");
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const ingestId = "ingest:33333333-3333-4333-8333-333333333333";
+      const prepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: ingestId,
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: filePath } }],
+      });
+      expect(prepared.requests).toHaveLength(1);
+      const request = prepared.requests[0]!;
+
+      const idSuffix = (prefixedId: string): string => prefixedId.slice(prefixedId.indexOf(":") + 1);
+      const requestJsonPath = path.join(
+        root,
+        "ingest",
+        "batches",
+        idSuffix(ingestId),
+        "requests",
+        `${idSuffix(request.sourceVersionId)}.json`,
+      );
+
+      const requestDocument = JSON.parse(await readFile(requestJsonPath, "utf8"));
+      expect(requestDocument.ingest_id).toBe(ingestId);
+      expect(requestDocument.source_id).toBe(request.sourceId);
+      expect(requestDocument.source_version_id).toBe(request.sourceVersionId);
+      expect(requestDocument.staged_path).toBe(request.stagedPath);
+      expect(typeof requestDocument.output.markdown_path).toBe("string");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("merges rather than replaces aggregate manifest entries across repeated prepare() calls sharing the same ingest_id", async () => {
+    // Task-N review finding #1: a second `ingest-prepare` invocation for the
+    // same ingest_id (for example staging additional sources into an
+    // in-progress batch) must never cause earlier, still-durable
+    // `fingerprinted` source versions to disappear from the aggregate
+    // manifest -- they remain in the append-only registry but would
+    // otherwise become unrecoverable by manifest-only lookups.
+    const root = await mkdtemp(path.join(os.tmpdir(), "ingest-batch-manifest-merge-"));
+    try {
+      const fileA = path.join(root, "a.md");
+      const fileB = path.join(root, "b.md");
+      await writeFile(fileA, "# Source A\n\nFirst prepare() call.", "utf8");
+      await writeFile(fileB, "# Source B\n\nSecond prepare() call, same ingest_id.", "utf8");
+      const registry = await JsonlIngestRegistry.open(path.join(root, "registry.jsonl"));
+      const coordinator = IngestBatchCoordinator.localOnly(root, registry);
+
+      const ingestId = "ingest:44444444-4444-4444-8444-444444444444";
+      const firstPrepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: ingestId,
+        created_at: "2026-07-27T10:00:00.000Z",
+        sources: [{ locator: { kind: "local", path: fileA } }],
+      });
+      expect(firstPrepared.requests).toHaveLength(1);
+      const requestA = firstPrepared.requests[0]!;
+
+      const secondPrepared = await coordinator.prepare({
+        schema_version: "1.0",
+        ingest_id: ingestId,
+        created_at: "2026-07-27T10:05:00.000Z",
+        sources: [{ locator: { kind: "local", path: fileB } }],
+      });
+      expect(secondPrepared.requests).toHaveLength(1);
+      const requestB = secondPrepared.requests[0]!;
+
+      const idSuffix = (prefixedId: string): string => prefixedId.slice(prefixedId.indexOf(":") + 1);
+      const manifestPath = path.join(root, "ingest", "batches", idSuffix(ingestId), "manifest.yaml");
+      const manifest = parseYaml(await readFile(manifestPath, "utf8")) as {
+        requests: Array<{ source_version_id: string }>;
+      };
+
+      const manifestVersionIds = manifest.requests.map((entry) => entry.source_version_id);
+      expect(manifestVersionIds).toContain(requestA.sourceVersionId);
+      expect(manifestVersionIds).toContain(requestB.sourceVersionId);
+      expect(manifest.requests).toHaveLength(2);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

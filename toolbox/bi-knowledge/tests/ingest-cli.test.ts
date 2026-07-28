@@ -2275,6 +2275,210 @@ describe("ingest CLI", () => {
     });
   });
 
+  describe("registry-authoritative recovery for fingerprinted versions (final review finding #1)", () => {
+    test("a second ingest-prepare for the same ingest_id merges into the aggregate manifest rather than replacing earlier durable requests", async () => {
+      await withTempRoot(async (root) => {
+        const fileA = path.join(root, "first.md");
+        const fileB = path.join(root, "second.md");
+        await writeFile(fileA, "# First\n\nStaged by the first ingest-prepare call.", "utf8");
+        await writeFile(fileB, "# Second\n\nStaged by a later ingest-prepare call, same ingest_id.", "utf8");
+
+        const firstManifestPath = path.join(root, "batch-first.yaml");
+        await writeFile(firstManifestPath, manifestYaml(fileA), "utf8");
+        const firstPrepared = jsonOutput(
+          await invokeCli(["ingest-prepare", "--manifest", firstManifestPath, "--workspace", root]),
+        );
+        expect(firstPrepared.requests).toHaveLength(1);
+        const requestA = firstPrepared.requests[0];
+
+        const secondManifestPath = path.join(root, "batch-second.yaml");
+        await writeFile(secondManifestPath, manifestYaml(fileB), "utf8");
+        const secondPrepared = jsonOutput(
+          await invokeCli(["ingest-prepare", "--manifest", secondManifestPath, "--workspace", root]),
+        );
+        expect(secondPrepared.requests).toHaveLength(1);
+        const requestB = secondPrepared.requests[0];
+
+        // Both source versions are still fingerprinted registry evidence,
+        // and ingest-finalize must be able to recover and finalize *both* --
+        // the first one's evidence must not have vanished from recovery
+        // just because a second ingest-prepare call ran against the same
+        // ingest_id afterward.
+        for (const [request, body] of [
+          [requestA, "# First\n\nStaged by the first ingest-prepare call."],
+          [requestB, "# Second\n\nStaged by a later ingest-prepare call, same ingest_id."],
+        ] as const) {
+          const convertedPath = await writeDeclaredMarkdown(request.envelope_path, body);
+          const submissionPath = path.join(root, `submission-${request.source_version_id}.json`);
+          await writeFile(
+            submissionPath,
+            JSON.stringify({
+              source_id: request.source_id,
+              source_version_id: request.source_version_id,
+              copilot_product: "github-copilot",
+              session_id: null,
+              markdown_path: convertedPath,
+              summary: "Evidence proving same-ingest-id retry recovery keeps every prior request.",
+              warnings: [],
+              uncertainties: [],
+              image_analysis: null,
+            }),
+            "utf8",
+          );
+          const finalizeResult = await invokeCli([
+            "ingest-finalize",
+            "--submission",
+            submissionPath,
+            "--workspace",
+            root,
+          ]);
+          expect(finalizeResult.code).toBe(0);
+        }
+
+        expect(await eventsFor(root, requestA.source_version_id, "converted")).toHaveLength(1);
+        expect(await eventsFor(root, requestB.source_version_id, "converted")).toHaveLength(1);
+      });
+    });
+
+    test("ingest-finalize recovers a fingerprinted source version's ConversionRequest when the aggregate manifest.yaml has been deleted", async () => {
+      await withTempRoot(async (root) => {
+        const sourcePath = path.join(root, "manifest-lost.md");
+        const manifestPath = path.join(root, "batch.yaml");
+        const markdownBody = "# Manifest lost\n\nMust still finalize from the per-version request file alone.\n";
+        await writeFile(sourcePath, markdownBody, "utf8");
+        await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+        const prepared = jsonOutput(
+          await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+        );
+        const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } =
+          prepared.requests[0];
+
+        // Simulate a crash/loss of the aggregate manifest: delete it
+        // entirely. The per-version request JSON prepare() wrote must be
+        // enough on its own to recover.
+        const aggregateManifestPath = path.join(root, "ingest", "batches", INGEST_ID.split(":")[1], "manifest.yaml");
+        await assertExists(aggregateManifestPath);
+        await rm(aggregateManifestPath, { force: true });
+        await assertMissing(aggregateManifestPath);
+
+        const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
+        const submissionPath = path.join(root, "submission.json");
+        await writeFile(
+          submissionPath,
+          JSON.stringify({
+            source_id: sourceId,
+            source_version_id: sourceVersionId,
+            copilot_product: "github-copilot",
+            session_id: null,
+            markdown_path: convertedPath,
+            summary: "Evidence proving finalize recovers from the request file when the manifest is missing.",
+            warnings: [],
+            uncertainties: [],
+            image_analysis: null,
+          }),
+          "utf8",
+        );
+
+        const finalizeResult = await invokeCli([
+          "ingest-finalize",
+          "--submission",
+          submissionPath,
+          "--workspace",
+          root,
+        ]);
+        expect(finalizeResult.code).toBe(0);
+        const finalized = jsonOutput(finalizeResult);
+        expect(finalized.issues).toEqual([]);
+        await assertExists(finalized.envelope_path);
+        expect(await eventsFor(root, sourceVersionId, "converted")).toHaveLength(1);
+      });
+    });
+
+    test("ingest-finalize --terminal-failure recovers and records a legal terminal failure from registry evidence alone when the aggregate manifest.yaml has been deleted", async () => {
+      await withTempRoot(async (root) => {
+        const sourcePath = path.join(root, "manifest-lost-terminal.md");
+        const manifestPath = path.join(root, "batch.yaml");
+        await writeFile(sourcePath, "# Manifest lost, terminal failure\n\nUpstream later found unusable.\n", "utf8");
+        await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+        const prepared = jsonOutput(
+          await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+        );
+        const { source_id: sourceId, source_version_id: sourceVersionId, staged_path: stagedPath } =
+          prepared.requests[0];
+
+        const aggregateManifestPath = path.join(root, "ingest", "batches", INGEST_ID.split(":")[1], "manifest.yaml");
+        await assertExists(aggregateManifestPath);
+        await rm(aggregateManifestPath, { force: true });
+        await assertMissing(aggregateManifestPath);
+
+        // Also remove the per-version request file, so this exercises pure
+        // registry-only recovery of ingest_id -- the strictest form of "even
+        // without the aggregate manifest" this finding requires.
+        const requestJsonPath = path.join(
+          root,
+          "ingest",
+          "batches",
+          INGEST_ID.split(":")[1],
+          "requests",
+          `${sourceVersionId.split(":")[1]}.json`,
+        );
+        await assertExists(requestJsonPath);
+        await rm(requestJsonPath, { force: true });
+
+        const submissionPath = path.join(root, "submission-terminal.json");
+        await writeFile(
+          submissionPath,
+          JSON.stringify({
+            source_id: sourceId,
+            source_version_id: sourceVersionId,
+            copilot_product: "github-copilot",
+            session_id: null,
+            markdown_path: path.join(root, "does-not-exist.md"),
+            summary: "Placeholder summary long enough to satisfy the schema length minimum here too.",
+            warnings: [],
+            uncertainties: [],
+            image_analysis: null,
+          }),
+          "utf8",
+        );
+
+        const failResult = await invokeCli([
+          "ingest-finalize",
+          "--submission",
+          submissionPath,
+          "--workspace",
+          root,
+          "--terminal-failure",
+          "Upstream source was permanently removed and can never be resubmitted.",
+        ]);
+        expect(failResult.code).toBe(0);
+        const failed = jsonOutput(failResult);
+        expect(failed.status).toBe("failed");
+
+        const failedEvents = await eventsFor(root, sourceVersionId, "failed");
+        expect(failedEvents).toHaveLength(1);
+
+        // The now-failed source version must still be legally cleanable --
+        // proving the recovered ingest_id was correct (ingest-cleanup
+        // requires an explicit, matching --ingest-id).
+        const cleanupResult = await invokeCli([
+          "ingest-cleanup",
+          "--ingest-id",
+          INGEST_ID,
+          "--source-version",
+          sourceVersionId,
+          "--workspace",
+          root,
+        ]);
+        expect(cleanupResult.code).toBe(0);
+        expect(jsonOutput(cleanupResult).status).toBe("discarded");
+        await assertMissing(stagedPath);
+      });
+    });
+  });
+
   describe("provider manifest support (Defect B)", () => {
     test("fails closed for an https source with no matching provider_config, never touching fetch or auth", async () => {
       await withTempRoot(async (root) => {

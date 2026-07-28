@@ -27,6 +27,7 @@ import {
   IngestBatchCoordinator,
   isLegalTransition,
   type ConversionRequest,
+  type DurableManifestDocument,
   type ProviderRegistry,
 } from "./ingest/batch.js";
 import { AzureDevOpsIngestProvider, type AzureDevOpsIngestPolicy } from "./ingest/ado-provider.js";
@@ -64,6 +65,7 @@ import {
 import {
   assertWithinRoot,
   buildPromotionProposal,
+  idSuffix,
   promotableSectionSchema,
   promotionProviderStatusSchema,
   promotionReviewDocumentSchema,
@@ -413,6 +415,20 @@ function findSourceIdForVersion(registry: JsonlIngestRegistry, sourceVersionId: 
   return match ? match.source_id : null;
 }
 
+/**
+ * Recovers the `ingest_id` a source version's own registry history was
+ * originally recorded under -- every `RegistryEvent` durably carries its
+ * `ingest_id`, so this is authoritative registry evidence, available even
+ * when no aggregate manifest or per-version request file can be found for
+ * this exact source version. Used by `ingest-finalize --terminal-failure`
+ * so a legal terminal failure can still be recorded purely from registry
+ * evidence.
+ */
+function findIngestIdForVersion(registry: JsonlIngestRegistry, sourceVersionId: string): string | null {
+  const match = registry.allEvents().find((event) => event.source_version_id === sourceVersionId);
+  return match ? match.ingest_id : null;
+}
+
 function findCanonicalStagedPathForVersion(
   registry: JsonlIngestRegistry,
   sourceId: string,
@@ -495,28 +511,108 @@ function buildFinalizeMetadata(
   return { provider, source };
 }
 
-interface DurableManifestRequestEntry {
-  source_id: string;
-  source_version_id: string;
-  staged_path: string;
-  envelope_path: string;
-  requested_format: string;
+/**
+ * The minimal shape this CLI reads back from an immutable per-version
+ * request JSON (see `writeConversionRequest` in `src/ingest/conversion.ts`)
+ * when recovering a `ConversionRequest` for `ingest-finalize`. Duck-typed
+ * rather than schema-validated -- like `extractSourceVersionIds` above,
+ * used by `ingest-validate`'s evidence-graph reconciliation -- since this
+ * file has no dedicated Zod schema of its own; every field this CLI
+ * actually needs is checked to be present and correctly typed before use.
+ */
+function parseDurableRequestDocument(
+  raw: unknown,
+): { ingestId: string; sourceId: string; sourceVersionId: string; stagedPath: string; markdownPath: string; mimeType: string } | null {
+  if (typeof raw !== "object" || raw === null) {
+    return null;
+  }
+  const record = raw as Record<string, unknown>;
+  const output = record.output;
+  if (
+    typeof record.ingest_id !== "string" ||
+    typeof record.source_id !== "string" ||
+    typeof record.source_version_id !== "string" ||
+    typeof record.staged_path !== "string" ||
+    typeof record.mime_type !== "string" ||
+    typeof output !== "object" ||
+    output === null ||
+    typeof (output as Record<string, unknown>).markdown_path !== "string"
+  ) {
+    return null;
+  }
+  return {
+    ingestId: record.ingest_id,
+    sourceId: record.source_id,
+    sourceVersionId: record.source_version_id,
+    stagedPath: record.staged_path,
+    markdownPath: (output as Record<string, unknown>).markdown_path as string,
+    mimeType: record.mime_type,
+  };
 }
 
-interface DurableManifestDocument {
-  ingest_id: string;
-  requests: DurableManifestRequestEntry[];
-}
-
+/**
+ * Recovers a durable `ConversionRequest` for the exact `(sourceId,
+ * sourceVersionId)` pair.
+ *
+ * The primary, always-current recovery path is the immutable per-version
+ * request JSON `IngestBatchCoordinator.prepare()` itself writes under
+ * `ingest/batches/<ingestId>/requests/<sourceVersionId>.json` *before* it
+ * ever completes the aggregate `manifest.yaml` for that call (see
+ * `batch.ts`). Because that file is written once, per source version,
+ * before the batch's manifest is touched, it remains durable and
+ * authoritative evidence even when: a later `prepare()` call for the same
+ * `ingest_id` has since merged in unrelated sources; the aggregate manifest
+ * was corrupted or lost; or the process crashed before the manifest for
+ * this exact call was ever written at all.
+ *
+ * Falls back to scanning every `manifest.yaml` under the workspace only
+ * when no matching per-version request file can be found -- for example a
+ * manifest hand-authored for a test fixture, or evidence produced by a
+ * version of this tool that predates the per-version request file -- so
+ * recovery never regresses for any already-durable evidence.
+ */
 async function findDurableConversionRequest(
   workspace: string,
   sourceId: string,
   sourceVersionId: string,
 ): Promise<ConversionRequest | null> {
+  const requestFilePaths = await findFilesNamed(
+    path.join(workspace, "ingest", "batches"),
+    `${idSuffix(sourceVersionId)}.json`,
+  );
+  for (const requestFilePath of requestFilePaths) {
+    if (path.basename(path.dirname(requestFilePath)) !== "requests") {
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await readFile(requestFilePath, "utf8"));
+    } catch {
+      continue;
+    }
+    const document = parseDurableRequestDocument(parsed);
+    if (!document || document.sourceId !== sourceId || document.sourceVersionId !== sourceVersionId) {
+      continue;
+    }
+    return {
+      ingestId: document.ingestId,
+      sourceId: document.sourceId,
+      sourceVersionId: document.sourceVersionId,
+      stagedPath: document.stagedPath,
+      envelopePath: path.join(path.dirname(document.markdownPath), "envelope.json"),
+      requestedFormat: document.mimeType,
+    };
+  }
+
   const manifestPaths = await findFilesNamed(path.join(workspace, "ingest", "batches"), "manifest.yaml");
   for (const manifestPath of manifestPaths) {
-    const manifest = parseYaml(await readFile(manifestPath, "utf8")) as DurableManifestDocument;
-    const match = manifest.requests.find(
+    let manifest: DurableManifestDocument;
+    try {
+      manifest = parseYaml(await readFile(manifestPath, "utf8")) as DurableManifestDocument;
+    } catch {
+      continue;
+    }
+    const match = manifest.requests?.find(
       (entry) => entry.source_id === sourceId && entry.source_version_id === sourceVersionId,
     );
     if (match) {
@@ -805,17 +901,6 @@ export async function runCli(
       const registry = await JsonlIngestRegistry.open(path.join(workspace, "registry.jsonl"));
       const coordinator = IngestBatchCoordinator.localOnly(workspace, registry);
 
-      const request = await findDurableConversionRequest(
-        workspace,
-        submission.source_id,
-        submission.source_version_id,
-      );
-      if (!request) {
-        throw new Error(
-          `No durable conversion request found for source version "${submission.source_version_id}"`,
-        );
-      }
-
       const fromStatus = latestStatusFor(registry, submission.source_id, submission.source_version_id);
       if (!fromStatus) {
         throw new Error(
@@ -828,19 +913,30 @@ export async function runCli(
         // terminal, unrecoverable failure (e.g. the upstream source is
         // permanently gone) -- never for a correctable validation error a
         // resubmission could fix, which must instead retry through the
-        // normal path below.
+        // normal path below. Recovers `ingest_id` directly from this exact
+        // source version's own registry history -- every RegistryEvent
+        // durably carries it -- rather than requiring a durable
+        // ConversionRequest (per-version request file or aggregate
+        // manifest) to exist at all, since a terminal failure never reads
+        // or needs a conversion request's staged/output paths.
+        const ingestId = findIngestIdForVersion(registry, submission.source_version_id);
+        if (!ingestId) {
+          throw new Error(
+            `No recorded registry history found for source version "${submission.source_version_id}"`,
+          );
+        }
         const event = await coordinator.markFailed({
-          sourceId: request.sourceId,
-          sourceVersionId: request.sourceVersionId,
-          ingestId: request.ingestId,
+          sourceId: submission.source_id,
+          sourceVersionId: submission.source_version_id,
+          ingestId,
           fromStatus,
           reason: options.terminalFailure,
         });
         io.stdout(
           JSON.stringify(
             {
-              source_id: request.sourceId,
-              source_version_id: request.sourceVersionId,
+              source_id: submission.source_id,
+              source_version_id: submission.source_version_id,
               status: event.to_status,
               event_id: event.event_id,
             },
@@ -849,6 +945,20 @@ export async function runCli(
           ),
         );
         return;
+      }
+
+      // Only the normal (non-terminal-failure) path needs a full durable
+      // ConversionRequest -- it must know the exact declared output path
+      // and staged path to proceed with conversion.
+      const request = await findDurableConversionRequest(
+        workspace,
+        submission.source_id,
+        submission.source_version_id,
+      );
+      if (!request) {
+        throw new Error(
+          `No durable conversion request found for source version "${submission.source_version_id}"`,
+        );
       }
 
       // Fail closed BEFORE any durable state change or file read: a

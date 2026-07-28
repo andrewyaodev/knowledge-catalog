@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { access, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { stringify as stringifyYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
   MAX_BATCH_BYTES,
@@ -14,6 +14,7 @@ import {
   type SourceLocator,
   type SourceStatus,
 } from "./contracts.js";
+import { writeConversionRequest } from "./conversion.js";
 import { hashFile } from "./fingerprints.js";
 import {
   LocalIngestProvider,
@@ -75,6 +76,18 @@ export function isLegalTransition(fromStatus: SourceStatus | null, toStatus: Sou
 }
 
 /**
+ * The Copilot product `prepare()` records as the intended converter when it
+ * durably writes each new source version's per-version request JSON (see
+ * `writeConversionRequest` in `./conversion.js`). Every current caller of
+ * this coordinator (the CLI's `ingest-prepare` command) uses exactly this
+ * value; there is no operator-facing option to choose the other supported
+ * value (`"microsoft-365-copilot"`) yet, so hardcoding it here keeps
+ * `prepare()`'s own request-writing behavior identical to what `cli.ts`
+ * already produced before this durable-evidence write moved here.
+ */
+const DEFAULT_COPILOT_PRODUCT = "github-copilot" as const;
+
+/**
  * Statuses that represent durable evidence a source version was actually
  * converted (or deliberately deferred past conversion), and so may be
  * recognized as an exact reuse match. Reaching `fingerprinted` only proves a
@@ -125,6 +138,67 @@ export interface PreparedBatch {
   requests: ConversionRequest[];
   reused: Array<{ sourceId: string; sourceVersionId: string }>;
   failures: Array<{ locator: SourceLocator; message: string; retainedInputPath: string }>;
+}
+
+/**
+ * The on-disk, snake_case shape of one `requests[]` entry in a batch's
+ * aggregate `manifest.yaml`. Exported so `cli.ts`'s `findDurableConversionRequest`
+ * can parse the exact same shape `writeManifest` produces, rather than
+ * maintaining its own duplicate, potentially-drifting copy.
+ */
+export interface DurableManifestRequestEntry {
+  source_id: string;
+  source_version_id: string;
+  staged_path: string;
+  envelope_path: string;
+  requested_format: string;
+}
+
+/** The on-disk shape of one `reused[]` entry in a batch's aggregate `manifest.yaml`. */
+export interface DurableManifestReusedEntry {
+  source_id: string;
+  source_version_id: string;
+}
+
+/** The on-disk shape of one `failures[]` entry in a batch's aggregate `manifest.yaml`. */
+export interface DurableManifestFailureEntry {
+  locator: SourceLocator;
+  message: string;
+  retained_input_path: string;
+}
+
+/** The authoritative, on-disk contract for a batch's aggregate `manifest.yaml`, as both written by `writeManifest` and read back by `cli.ts`. */
+export interface DurableManifestDocument {
+  schema_version: "1.0";
+  ingest_id: string;
+  generated_at: string;
+  requests: DurableManifestRequestEntry[];
+  reused: DurableManifestReusedEntry[];
+  failures: DurableManifestFailureEntry[];
+}
+
+/**
+ * Merges `incoming` entries into `existing`, keyed by `keyFn`, preserving
+ * every existing entry unchanged and appending only genuinely new keys.
+ * Used by `writeManifest` so a repeated `prepare()` call against the same
+ * `ingest_id` never causes an earlier call's durable entries to vanish from
+ * the aggregate manifest.
+ */
+function mergeManifestEntries<T>(
+  existing: readonly T[],
+  incoming: readonly T[],
+  keyFn: (item: T) => string,
+): T[] {
+  const seenKeys = new Set(existing.map(keyFn));
+  const merged = [...existing];
+  for (const item of incoming) {
+    const key = keyFn(item);
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      merged.push(item);
+    }
+  }
+  return merged;
 }
 
 /** Maps each `SourceLocator["kind"]` this coordinator should recognize to the provider that stages it. */
@@ -346,14 +420,30 @@ export class IngestBatchCoordinator {
           },
         });
 
-        requests.push({
+        const conversionRequest: ConversionRequest = {
           ingestId: batch.ingest_id,
           sourceId,
           sourceVersionId,
           stagedPath: staged.stagedPath,
           envelopePath: this.envelopePathFor(sourceId, sourceVersionId),
           requestedFormat: staged.mimeType,
+        };
+
+        // Durable per-version request evidence is written here, inside the
+        // per-source loop -- before this call's aggregate manifest is ever
+        // written (see `writeManifest` below) -- so it is registry-authoritative
+        // recovery evidence for `ingest-finalize`/`ingest-finalize
+        // --terminal-failure` even if the aggregate manifest is later
+        // replaced by a subsequent `prepare()` call for the same ingest_id,
+        // corrupted, or never written at all because the process crashed
+        // partway through this batch.
+        await writeConversionRequest({
+          root: this.root,
+          request: conversionRequest,
+          copilotProduct: DEFAULT_COPILOT_PRODUCT,
         });
+
+        requests.push(conversionRequest);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const retainedInputPath = await this.resolveRetainedInputPath(
@@ -770,36 +860,91 @@ export class IngestBatchCoordinator {
     return tombstonePath;
   }
 
+  /**
+   * Writes this call's aggregate `manifest.yaml`, merging with whatever an
+   * earlier `prepare()` call for the exact same `ingest_id` already wrote
+   * rather than replacing it outright. A second invocation against an
+   * in-progress batch (for example staging additional sources, or a
+   * benign retry after some other step failed) must never cause an
+   * earlier, still-durable `fingerprinted` source version to disappear
+   * from the aggregate manifest -- it remains in the append-only registry
+   * regardless, but a manifest-only lookup (the historical, defense-in-depth
+   * fallback in `cli.ts`'s `findDurableConversionRequest`) would otherwise
+   * lose track of it. Entries are deduplicated by their natural identity
+   * (`source_version_id` for requests/reused, since a source version is
+   * never legitimately re-fingerprinted under the same id); an existing
+   * entry always wins over an incoming one of the same key, since it
+   * represents evidence that was already durable before this call began.
+   * An unreadable or unparsable existing manifest is treated the same as a
+   * missing one -- this manifest is merely a best-effort aggregate index,
+   * never the sole source of truth, so a corrupt leftover must not
+   * permanently block every future `prepare()` call for this ingest_id.
+   */
   private async writeManifest(ingestId: string, prepared: PreparedBatch): Promise<void> {
     const batchDir = path.join(this.root, "ingest", "batches", idSuffix(ingestId));
     await mkdir(batchDir, { recursive: true });
     const manifestPath = path.join(batchDir, "manifest.yaml");
     const tempPath = path.join(batchDir, `.manifest-${randomUUID()}.yaml.tmp`);
 
-    const document = {
-      schema_version: "1.0",
-      ingest_id: ingestId,
-      generated_at: new Date().toISOString(),
-      requests: prepared.requests.map((request) => ({
+    const existing = await this.readExistingManifest(manifestPath);
+
+    const requests = mergeManifestEntries(
+      existing?.requests ?? [],
+      prepared.requests.map((request) => ({
         source_id: request.sourceId,
         source_version_id: request.sourceVersionId,
         staged_path: request.stagedPath,
         envelope_path: request.envelopePath,
         requested_format: request.requestedFormat,
       })),
-      reused: prepared.reused.map((entry) => ({
+      (entry) => entry.source_version_id,
+    );
+    const reused = mergeManifestEntries(
+      existing?.reused ?? [],
+      prepared.reused.map((entry) => ({
         source_id: entry.sourceId,
         source_version_id: entry.sourceVersionId,
       })),
-      failures: prepared.failures.map((failure) => ({
+      (entry) => entry.source_version_id,
+    );
+    // Failures have no durable identity to key on (a failed source is never
+    // assigned a source/source-version id), so prior and new failures are
+    // simply preserved and appended in call order.
+    const failures = [
+      ...(existing?.failures ?? []),
+      ...prepared.failures.map((failure) => ({
         locator: failure.locator,
         message: failure.message,
         retained_input_path: failure.retainedInputPath,
       })),
+    ];
+
+    const document: DurableManifestDocument = {
+      schema_version: "1.0",
+      ingest_id: ingestId,
+      generated_at: new Date().toISOString(),
+      requests,
+      reused,
+      failures,
     };
 
     await writeFile(tempPath, stringifyYaml(document), "utf8");
     await rename(tempPath, manifestPath);
+  }
+
+  /** Reads and parses an existing `manifest.yaml`, or returns `null` if it is missing, unreadable, or fails to parse. */
+  private async readExistingManifest(manifestPath: string): Promise<DurableManifestDocument | null> {
+    let raw: string;
+    try {
+      raw = await readFile(manifestPath, "utf8");
+    } catch {
+      return null;
+    }
+    try {
+      return parseYaml(raw) as DurableManifestDocument;
+    } catch {
+      return null;
+    }
   }
 
   private stagingRootFor(ingestId: string): string {
