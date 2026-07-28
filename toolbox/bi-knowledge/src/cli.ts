@@ -66,6 +66,7 @@ import {
   assertWithinRoot,
   buildPromotionProposal,
   idSuffix,
+  isIdenticalPromotionProposalRetry,
   promotableSectionSchema,
   promotionProviderStatusSchema,
   promotionReviewDocumentSchema,
@@ -311,10 +312,6 @@ async function assertValidCatalogIfProvided(catalogPath: string | undefined): Pr
     return;
   }
   catalogBuildSchema.parse(JSON.parse(await readFile(catalogPath, "utf8")));
-}
-
-function arraysEqual(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
 /**
@@ -1111,13 +1108,11 @@ export async function runCli(
       const sourceVersionBySourceId = new Map(
         acceptedSnapshots.map((snapshot) => [snapshot.sourceId, snapshot.sourceVersionId]),
       );
-      const orderedSourceVersionIds = page.sources.map((sourceId) => {
-        const sourceVersionId = sourceVersionBySourceId.get(sourceId);
-        if (!sourceVersionId) {
+      for (const sourceId of page.sources) {
+        if (!sourceVersionBySourceId.has(sourceId)) {
           throw new Error(`No accepted snapshot recorded for referenced source "${sourceId}"`);
         }
-        return sourceVersionId;
-      });
+      }
 
       const proposalPaths = resolveProposalPaths({
         repositoryRoot: workspace,
@@ -1128,42 +1123,7 @@ export async function runCli(
         sourceKnowledgeIdsInOrder: page.sources,
       });
 
-      // A retry that resubmits the exact same proposal (same ingest/domain/
-      // section/page identity and the same accepted source versions in the
-      // same order) is idempotent: reuse the already-durable paths instead
-      // of re-running buildPromotionProposal, which would otherwise fail on
-      // the pre-existing review/page files. It must still reconcile every
-      // accepted snapshot's registry event below -- the review/page/
-      // reference files and the per-source registry events are written in
-      // two separate steps, so a hard-kill between them can leave some
-      // snapshots one step behind even though the review already exists.
-      const existingReview = await readExistingPromotionReview(proposalPaths.reviewPath);
-      const isIdenticalRetry =
-        existingReview !== null &&
-        existingReview.ingest_id === proposal.ingest_id &&
-        existingReview.domain_id === proposal.domain_id &&
-        existingReview.section === proposal.section &&
-        existingReview.knowledge_id === page.knowledge_id &&
-        arraysEqual(existingReview.source_reference_knowledge_ids, page.sources) &&
-        arraysEqual(existingReview.source_version_ids, orderedSourceVersionIds);
-
-      if (isIdenticalRetry) {
-        await reconcilePromotionProposedEvents(coordinator, registry, proposal.ingest_id, acceptedSnapshots);
-        io.stdout(
-          JSON.stringify(
-            {
-              proposed_path: proposalPaths.proposedPath,
-              reference_paths: proposalPaths.referencePaths,
-              review_path: proposalPaths.reviewPath,
-            },
-            null,
-            2,
-          ),
-        );
-        return;
-      }
-
-      const result = await buildPromotionProposal({
+      const proposalInput = {
         repositoryRoot: workspace,
         ingestId: proposal.ingest_id,
         domainId: proposal.domain_id,
@@ -1185,7 +1145,47 @@ export async function runCli(
         sourceReferences: proposal.source_references as unknown as SourceReferenceFrontmatter[],
         acceptedSnapshots,
         registry,
-      });
+      };
+
+      // A retry that resubmits the exact same proposal is idempotent: reuse
+      // the already-durable paths instead of re-running
+      // buildPromotionProposal, which would otherwise fail on the
+      // pre-existing review/page files via its own collision guard.
+      // "Exact same" is decided by independently recomputing the *complete*
+      // durable artifact set this exact input would produce -- the page
+      // markdown, every source-reference markdown, and the review JSON
+      // document -- and comparing every one of them against what is
+      // already on disk (see `isIdenticalPromotionProposalRetry`), never by
+      // trusting only a narrow subset of already-persisted review
+      // metadata: a changed body, warning, duplicate classification,
+      // provider status, or source reference must fail closed below
+      // instead of silently being treated as an idempotent retry of stale
+      // evidence. It must still reconcile every accepted snapshot's
+      // registry event below -- the review/page/reference files and the
+      // per-source registry events are written in two separate steps, so a
+      // hard-kill between them can leave some snapshots one step behind
+      // even though the review already exists.
+      const existingReview = await readExistingPromotionReview(proposalPaths.reviewPath);
+      const isIdenticalRetry =
+        existingReview !== null && (await isIdenticalPromotionProposalRetry(proposalInput, existingReview));
+
+      if (isIdenticalRetry) {
+        await reconcilePromotionProposedEvents(coordinator, registry, proposal.ingest_id, acceptedSnapshots);
+        io.stdout(
+          JSON.stringify(
+            {
+              proposed_path: proposalPaths.proposedPath,
+              reference_paths: proposalPaths.referencePaths,
+              review_path: proposalPaths.reviewPath,
+            },
+            null,
+            2,
+          ),
+        );
+        return;
+      }
+
+      const result = await buildPromotionProposal(proposalInput);
 
       // Record the authoritative lifecycle transition for every accepted
       // source version now that the proposal has durably been written. Uses

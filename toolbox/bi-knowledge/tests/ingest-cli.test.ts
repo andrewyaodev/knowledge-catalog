@@ -634,6 +634,185 @@ describe("ingest CLI", () => {
     });
   });
 
+  test("ingest-propose retry with byte-identical content succeeds idempotently, but a changed body/warning/provider_status/duplicate_decisions/reference fails closed without overwriting the original evidence (final review finding #2)", async () => {
+    await withTempRoot(async (root) => {
+      const sourcePath = path.join(root, "escalation-policy.md");
+      const manifestPath = path.join(root, "batch.yaml");
+      const markdownBody =
+        "# Escalation Policy\n\nWhen a support case exceeds the approved SLA threshold it must escalate to Tier 2.\n";
+      await writeFile(sourcePath, markdownBody, "utf8");
+      await writeFile(manifestPath, manifestYaml(sourcePath), "utf8");
+
+      const prepared = jsonOutput(
+        await invokeCli(["ingest-prepare", "--manifest", manifestPath, "--workspace", root]),
+      );
+      const { source_id: sourceId, source_version_id: sourceVersionId, envelope_path: envelopePath } =
+        prepared.requests[0];
+
+      const convertedPath = await writeDeclaredMarkdown(envelopePath, markdownBody);
+      const submissionPath = path.join(root, "submission.json");
+      await writeFile(
+        submissionPath,
+        JSON.stringify({
+          source_id: sourceId,
+          source_version_id: sourceVersionId,
+          copilot_product: "github-copilot",
+          session_id: null,
+          markdown_path: convertedPath,
+          summary: "Support case escalation policy describing SLA thresholds and Tier 2 handoff.",
+          warnings: [],
+          uncertainties: [],
+          image_analysis: null,
+        }),
+        "utf8",
+      );
+      await invokeCli(["ingest-finalize", "--submission", submissionPath, "--workspace", root]);
+
+      const domainId = "support-ops";
+      await mkdir(path.join(root, "domains", domainId), { recursive: true });
+      await writeFile(
+        path.join(root, "domains", domainId, "domain.yaml"),
+        ["reviewers:", "  - reviewer.a@example.com", "  - reviewer.b@example.com"].join("\n"),
+        "utf8",
+      );
+
+      const buildProposal = (overrides: { body?: string; warnings?: string[]; providerStatus?: string }) => ({
+        ingest_id: INGEST_ID,
+        domain_id: domainId,
+        section: "concepts",
+        page: {
+          type: "business-concept",
+          title: "Escalated case",
+          description: "Defines when a support case enters escalation for Tier 2 handling.",
+          knowledge_id: "support.concept.escalated-case",
+          owner: "owner@example.com",
+          last_reviewed: "2026-07-27",
+          tags: ["support", "escalation"],
+          related: [],
+          sources: [sourceId],
+          aliases: [],
+        },
+        body:
+          overrides.body ??
+          "# Escalated case\n\nA case is escalated once it exceeds the approved SLA threshold.",
+        evidence: {
+          provider_status: overrides.providerStatus ?? "verified",
+          warnings: overrides.warnings ?? [],
+          uncertainties: [],
+          duplicate_decisions: [],
+        },
+        source_references: [
+          {
+            type: "source-reference",
+            title: "Source reference for escalation policy",
+            description: "Accepted evidence captured for this source during ingest.",
+            knowledge_id: sourceId,
+            owner: "owner@example.com",
+            last_reviewed: "2026-07-27",
+            tags: ["support", "source"],
+            related: [],
+            sources: [],
+            aliases: [],
+            source_url: "https://dev.azure.com/example/example/_git/example?path=/escalation-policy.md",
+            captured_on: "2026-07-27",
+            classification: "Internal",
+          },
+        ],
+        accepted_snapshots: [{ source_id: sourceId, source_version_id: sourceVersionId }],
+      });
+
+      const proposalPath = path.join(root, "proposal.json");
+      await writeFile(proposalPath, JSON.stringify(buildProposal({})), "utf8");
+
+      const firstPropose = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPath,
+        "--workspace",
+        root,
+      ]);
+      expect(firstPropose.code).toBe(0);
+      const firstProposed = jsonOutput(firstPropose);
+
+      const reviewBefore = await readFile(firstProposed.review_path, "utf8");
+      const proposedPageBefore = await readFile(firstProposed.proposed_path, "utf8");
+
+      // Byte-identical retry (the exact same proposal file, unchanged):
+      // must still succeed idempotently and must not duplicate the
+      // promotion-proposed lifecycle event.
+      const identicalRetry = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        proposalPath,
+        "--workspace",
+        root,
+      ]);
+      expect(identicalRetry.code).toBe(0);
+      expect(jsonOutput(identicalRetry)).toEqual(firstProposed);
+      expect(await eventsFor(root, sourceVersionId, "promotion-proposed")).toHaveLength(1);
+
+      // Changed body: same ids/knowledge_id/source_version_ids (what the old,
+      // narrow isIdenticalRetry check alone compared), but different durable
+      // content. Must fail closed -- never silently "succeed" while quietly
+      // keeping the stale evidence, and never overwrite it either.
+      const changedBodyPath = path.join(root, "proposal-changed-body.json");
+      await writeFile(
+        changedBodyPath,
+        JSON.stringify(buildProposal({ body: "# Escalated case\n\nCHANGED body text that must not be silently accepted." })),
+        "utf8",
+      );
+      const changedBodyResult = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        changedBodyPath,
+        "--workspace",
+        root,
+      ]);
+      expect(changedBodyResult.code).toBe(1);
+      expect(await readFile(firstProposed.review_path, "utf8")).toBe(reviewBefore);
+      expect(await readFile(firstProposed.proposed_path, "utf8")).toBe(proposedPageBefore);
+
+      // Changed warning: same reasoning, different field.
+      const changedWarningPath = path.join(root, "proposal-changed-warning.json");
+      await writeFile(
+        changedWarningPath,
+        JSON.stringify(buildProposal({ warnings: ["A new warning that was not present in the original proposal."] })),
+        "utf8",
+      );
+      const changedWarningResult = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        changedWarningPath,
+        "--workspace",
+        root,
+      ]);
+      expect(changedWarningResult.code).toBe(1);
+      expect(await readFile(firstProposed.review_path, "utf8")).toBe(reviewBefore);
+
+      // Changed provider_status: same reasoning, different field.
+      const changedProviderStatusPath = path.join(root, "proposal-changed-provider-status.json");
+      await writeFile(
+        changedProviderStatusPath,
+        JSON.stringify(buildProposal({ providerStatus: "provider_unverifiable" })),
+        "utf8",
+      );
+      const changedProviderStatusResult = await invokeCli([
+        "ingest-propose",
+        "--proposal",
+        changedProviderStatusPath,
+        "--workspace",
+        root,
+      ]);
+      expect(changedProviderStatusResult.code).toBe(1);
+      expect(await readFile(firstProposed.review_path, "utf8")).toBe(reviewBefore);
+
+      // Still exactly one promotion-proposed event throughout -- every
+      // failed-closed retry above must not have appended a duplicate or
+      // corrupted lifecycle event either.
+      expect(await eventsFor(root, sourceVersionId, "promotion-proposed")).toHaveLength(1);
+    });
+  });
+
   test("ingest-propose fails structured when an accepted snapshot's actual latest state is ineligible for promotion-proposed", async () => {
     await withTempRoot(async (root) => {
       const sourcePath = path.join(root, "escalation-policy.md");

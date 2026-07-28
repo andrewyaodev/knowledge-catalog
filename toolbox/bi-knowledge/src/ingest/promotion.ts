@@ -674,12 +674,27 @@ async function verifyAcceptedSnapshot(
  * separate, explicit human/apply step outside this module is always
  * required before any of it becomes authoritative.
  */
-export async function buildPromotionProposal(
-  input: PromotionProposalInput,
-  io: Partial<PromotionProposalIO> = {},
-): Promise<PromotionProposalResult> {
-  const effectiveIo: PromotionProposalIO = { ...defaultPromotionProposalIO, ...io };
-
+/**
+ * The purely computational half of {@link buildPromotionProposal}: parses
+ * and validates `input`, independently re-verifies every accepted snapshot,
+ * resolves the exact on-disk paths this proposal would occupy, and
+ * constructs the *complete* durable artifact set (`review`, `pageContent`,
+ * `orderedReferenceContents`, `reviewContent`) this proposal would write --
+ * without ever checking for a pre-existing collision or writing a single
+ * byte. Shared by {@link buildPromotionProposal} itself (which performs the
+ * collision check and the actual writes immediately afterward) and by
+ * {@link isIdenticalPromotionProposalRetry} (which needs the exact same
+ * complete artifact content to compare against whatever is already on disk,
+ * and must never duplicate this construction logic to avoid the two ever
+ * silently drifting apart).
+ */
+async function computeProposal(input: PromotionProposalInput): Promise<{
+  proposalPaths: ProposalPaths;
+  review: PromotionReviewDocument;
+  pageContent: string;
+  orderedReferenceContents: readonly string[];
+  reviewContent: string;
+}> {
   if (!INGEST_ID_RE.test(input.ingestId)) {
     throw new Error(`Unrecognized ingest id format: ${input.ingestId}`);
   }
@@ -764,26 +779,21 @@ export async function buildPromotionProposal(
 
   const referenceBySourceId = new Map(parsedReferences.map((reference) => [reference.knowledge_id, reference]));
 
-  const { ingestRoot, sectionDir, reviewDir, proposedPath, reviewPath, referencePaths: orderedReferencePaths } =
-    resolveProposalPaths({
-      repositoryRoot: input.repositoryRoot,
-      ingestId: input.ingestId,
-      domainId: input.domainId,
-      section: input.section,
-      knowledgeId: page.knowledge_id,
-      sourceKnowledgeIdsInOrder: page.sources,
-    });
-  const pageFileName = path.basename(proposedPath);
-  const reviewFileName = path.basename(reviewPath);
+  const proposalPaths = resolveProposalPaths({
+    repositoryRoot: input.repositoryRoot,
+    ingestId: input.ingestId,
+    domainId: input.domainId,
+    section: input.section,
+    knowledgeId: page.knowledge_id,
+    sourceKnowledgeIdsInOrder: page.sources,
+  });
+  const { ingestRoot, proposedPath, reviewPath, referencePaths: orderedReferencePaths } = proposalPaths;
 
   await assertWithinRoot(proposedPath, ingestRoot, "proposal page file");
   await assertWithinRoot(reviewPath, ingestRoot, "proposal review file");
   for (const referencePath of orderedReferencePaths) {
     await assertWithinRoot(referencePath, ingestRoot, "proposal source-reference file");
   }
-
-  await assertNoCaseInsensitiveCollision(sectionDir, pageFileName);
-  await assertNoCaseInsensitiveCollision(reviewDir, reviewFileName);
 
   const reviewerGroup = await readDomainReviewers(input.repositoryRoot, input.domainId);
 
@@ -811,13 +821,30 @@ export async function buildPromotionProposal(
   });
   const reviewContent = `${JSON.stringify(review, null, 2)}\n`;
 
+  return { proposalPaths, review, pageContent, orderedReferenceContents, reviewContent };
+}
+
+export async function buildPromotionProposal(
+  input: PromotionProposalInput,
+  io: Partial<PromotionProposalIO> = {},
+): Promise<PromotionProposalResult> {
+  const effectiveIo: PromotionProposalIO = { ...defaultPromotionProposalIO, ...io };
+
+  const { proposalPaths, pageContent, orderedReferenceContents, reviewContent } = await computeProposal(input);
+  const { sectionDir, reviewDir, proposedPath, reviewPath, referencePaths: orderedReferencePaths } = proposalPaths;
+  const pageFileName = path.basename(proposedPath);
+  const reviewFileName = path.basename(reviewPath);
+
+  await assertNoCaseInsensitiveCollision(sectionDir, pageFileName);
+  await assertNoCaseInsensitiveCollision(reviewDir, reviewFileName);
+
   const createdPaths: string[] = [];
   try {
     await writeAtomicallyAndVerify(proposedPath, pageContent, effectiveIo);
     createdPaths.push(proposedPath);
 
     const resultReferencePaths: string[] = [];
-    for (let index = 0; index < page.sources.length; index += 1) {
+    for (let index = 0; index < orderedReferencePaths.length; index += 1) {
       const referencePath = orderedReferencePaths[index]!;
       const referenceContent = orderedReferenceContents[index]!;
       const wasNewlyCreated = await resolveOrReuseReference(referencePath, referenceContent, effectiveIo);
@@ -841,6 +868,76 @@ export async function buildPromotionProposal(
     }
     throw error;
   }
+}
+
+/**
+ * Reads `filePath` and returns its content, or `null` if it does not exist.
+ * A genuine I/O error other than "not found" still propagates.
+ */
+async function readFileIfExists(filePath: string): Promise<string | null> {
+  try {
+    return await readFile(filePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Determines whether resubmitting `input` to `ingest-propose` is a
+ * byte-identical retry of the already-durable proposal recorded by
+ * `existingReview`, by independently recomputing the *complete* set of
+ * durable proposal artifacts this exact input would produce -- the page
+ * markdown, every source-reference markdown, and the review JSON document,
+ * via the same {@link computeProposal} the real write path uses -- and
+ * comparing every one of them against what is actually already on disk.
+ *
+ * This closes a review finding in the prior narrow retry check, which
+ * compared only a handful of already-persisted review fields (ids, status
+ * metadata) and could therefore report a retry as "identical" even though
+ * its body, a warning, a duplicate classification, the provider status, or
+ * a source reference had genuinely changed -- silently keeping stale
+ * evidence authoritative while reporting success.
+ *
+ * `review.proposed_at` is intentionally excluded from the comparison
+ * (pinned to `existingReview`'s own timestamp before comparing), since a
+ * genuine retry always produces a fresh wall-clock timestamp that
+ * legitimately differs -- every other field, and every other artifact's
+ * complete byte content, must match exactly.
+ *
+ * Returns `false` (never throws merely for a mismatch) whenever any
+ * expected artifact is missing from disk or differs even by one byte, so a
+ * caller's own collision-guarded {@link buildPromotionProposal} call fails
+ * closed afterward without ever overwriting the pre-existing evidence.
+ */
+export async function isIdenticalPromotionProposalRetry(
+  input: PromotionProposalInput,
+  existingReview: PromotionReviewDocument,
+): Promise<boolean> {
+  const { proposalPaths, review, pageContent, orderedReferenceContents } = await computeProposal(input);
+
+  const comparableReview: PromotionReviewDocument = { ...review, proposed_at: existingReview.proposed_at };
+  const comparableReviewContent = `${JSON.stringify(comparableReview, null, 2)}\n`;
+
+  const [actualPageContent, actualReviewContent] = await Promise.all([
+    readFileIfExists(proposalPaths.proposedPath),
+    readFileIfExists(proposalPaths.reviewPath),
+  ]);
+
+  if (actualPageContent !== pageContent || actualReviewContent !== comparableReviewContent) {
+    return false;
+  }
+
+  for (let index = 0; index < proposalPaths.referencePaths.length; index += 1) {
+    const actualReferenceContent = await readFileIfExists(proposalPaths.referencePaths[index]!);
+    if (actualReferenceContent !== orderedReferenceContents[index]) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export function validatePromotionProposal(review: PromotionReviewDocument): PromotionValidationResult {
