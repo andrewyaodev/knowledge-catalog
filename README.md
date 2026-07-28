@@ -1,25 +1,40 @@
-# Knowledge Catalog
+# Governed BI Knowledge
 
-[Knowledge Catalog](https://cloud.google.com/products/knowledge-catalog) (formerly Dataplex), is an AI-powered data catalog and metadata management platform. It provides a dynamic knowledge graph of all your data, structured and unstructured, to provide semantics and business context to AI agents
+This repository contains the Microsoft COE governed business-intelligence
+knowledge solution. Domain experts author business knowledge as reviewed
+Markdown in Azure DevOps Git. The build validates the complete knowledge bundle
+and publishes two read-only projections:
 
-This repository features tools, agents, and samples that demonstrate Knowledge Catalog features, and building context management, enrichment and retrieval solutions.
+- a clean Azure DevOps Wiki for people; and
+- a normalized catalog served through a domain-aware MCP router.
 
+## Repository structure
 
-## Getting Started
+```text
+designs/ms-bi-domain-knowledge/   Architecture context, evaluation, and ADRs
+docs/superpowers/specs/           Approved target architecture
+docs/superpowers/plans/           Implementation plan and acceptance coverage
+toolbox/bi-knowledge/             Executable validator, builder, router, and tests
+```
 
-[![Open in Cloud Shell](http://gstatic.com/cloudssh/images/open-btn.svg)](https://console.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2FGoogleCloudPlatform%2Fknowledge-catalog.git)
+## Start here
 
+1. Read the
+   [target architecture](docs/superpowers/specs/2026-07-23-governed-bi-domain-knowledge-design.md).
+2. Review the [implementation and operating guide](toolbox/bi-knowledge/README.md).
+3. Install and verify the implementation:
 
-## Contributing
+   ```powershell
+   Set-Location toolbox\bi-knowledge
+   npm ci
+   npm run check
+   npm run build
+   ```
 
-See the contributing [instructions](CONTRIBUTING.md) to get started contributed.
-
+The authoritative business content belongs in the separate Business Domain
+Knowledge repository under `domains/<domain-slug>/`. This repository contains
+the contracts and tooling that govern, project, and retrieve that content.
 
 ## License
 
-All solutions within this repository are provided under the [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) license. Please see [LICENSE](LICENSE.md) for more detailed terms and conditions.
-
-
-## Disclaimer
-
-This repository and its contents are not an official Google product.
+See [LICENSE.md](LICENSE.md).

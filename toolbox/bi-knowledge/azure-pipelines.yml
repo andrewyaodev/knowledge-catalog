@@ -1,0 +1,96 @@
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+schedules:
+  - cron: "0 14 * * 1-5"
+    displayName: Weekday freshness review
+    branches:
+      include:
+        - main
+    always: true
+
+variables:
+  nodeVersion: "22.x"
+  toolRoot: "$(Build.SourcesDirectory)/toolbox/bi-knowledge"
+  knowledgeRoot: "$(Build.SourcesDirectory)"
+  generatedRoot: "$(Build.ArtifactStagingDirectory)/bi-knowledge"
+
+stages:
+  - stage: Validate
+    displayName: Validate governed knowledge
+    jobs:
+      - job: Contracts
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: "$(nodeVersion)"
+          - script: npm ci
+            displayName: Install tool dependencies
+            workingDirectory: "$(toolRoot)"
+          - script: npm run check && npm run build
+            displayName: Compile, test, and build tool
+            workingDirectory: "$(toolRoot)"
+          - script: node dist/cli.js validate --source "$(knowledgeRoot)"
+            displayName: Validate knowledge source
+            workingDirectory: "$(toolRoot)"
+          - script: node dist/cli.js ingest-validate --source "$(knowledgeRoot)"
+            displayName: Validate ingest evidence
+            workingDirectory: "$(toolRoot)"
+
+  - stage: Publish
+    displayName: Generate read-only projections
+    dependsOn: Validate
+    condition: succeeded()
+    jobs:
+      - job: Build
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: "$(nodeVersion)"
+          - script: npm ci && npm run build
+            displayName: Build knowledge tool
+            workingDirectory: "$(toolRoot)"
+          - script: node dist/cli.js build --source "$(knowledgeRoot)" --output "$(generatedRoot)"
+            displayName: Build Wiki and retrieval catalog
+            workingDirectory: "$(toolRoot)"
+          - publish: "$(generatedRoot)"
+            artifact: governed-bi-knowledge
+            displayName: Publish governed projections
+
+  - stage: Freshness
+    displayName: Synchronize freshness review queue
+    dependsOn: Publish
+    condition: and(succeeded(), eq(variables['Build.Reason'], 'Schedule'))
+    jobs:
+      - job: Queue
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: "$(nodeVersion)"
+          - script: npm ci && npm run build
+            displayName: Build knowledge tool
+            workingDirectory: "$(toolRoot)"
+          - download: current
+            artifact: governed-bi-knowledge
+          - script: >
+              node dist/cli.js freshness-queue
+              --report "$(Pipeline.Workspace)/governed-bi-knowledge/freshness-report.json"
+              --organization-url "$(System.CollectionUri)"
+              --project "$(System.TeamProject)"
+            displayName: Create or update stale-domain review items
+            workingDirectory: "$(toolRoot)"
+            env:
+              SYSTEM_ACCESSTOKEN: "$(System.AccessToken)"

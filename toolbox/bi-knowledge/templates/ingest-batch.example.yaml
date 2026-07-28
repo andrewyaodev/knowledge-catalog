@@ -1,0 +1,65 @@
+# Example ingest batch definition (Task 6).
+#
+# This file documents the exact shape validated by `ingestBatchSchema`
+# (toolbox/bi-knowledge/src/ingest/contracts.ts) and consumed by
+# `IngestBatchCoordinator.prepare` (via the `ingest-prepare` CLI command). It
+# is illustrative only -- no automation in this repository reads this file
+# directly, and none of the paths/URLs below are ingested by any test.
+#
+# The three sources below cover the three locator kinds an operator is most
+# likely to combine in one batch: a local Markdown file already on disk, a
+# PDF fetched over HTTPS, and a PNG diagram stored as an Azure DevOps Wiki
+# attachment.
+schema_version: "1.0"
+ingest_id: "ingest:6f6e6b18-3f0a-4b1e-9e33-6c1f7a2b9d10"
+created_at: "2025-01-15T09:00:00.000Z"
+sources:
+  # A Markdown file already present on the local filesystem.
+  - locator:
+      kind: local
+      path: "C:\\ingest-inbox\\runbooks\\incident-response.md"
+
+  # A PDF fetched over HTTPS. Only https:// URLs are accepted.
+  - locator:
+      kind: https
+      url: "https://example.contoso.com/docs/architecture-overview.pdf"
+
+  # A PNG diagram stored as an Azure DevOps Wiki attachment.
+  - locator:
+      kind: azure_devops_wiki
+      organization: "contoso"
+      project: "MSS-COE"
+      repository: "MSS-COE.wiki"
+      path: ".attachments/support-flow-diagram.png"
+      ref: "wikiMaster"
+
+# `provider_config` is a sibling of `sources` at the top level of this file
+# (not nested under any one source) and is required whenever the batch above
+# contains any non-`local` locator kind. `ingest-prepare` strips this key off
+# before validating the rest of the manifest against `ingestBatchSchema`, then
+# uses it to build only the providers the manifest explicitly authorized --
+# a locator kind with no matching entry here fails closed before any network
+# call or authentication attempt (see `buildProviderRegistry` in
+# toolbox/bi-knowledge/src/cli.ts). Allowlists are never derived from a
+# source's own locator, so widening access always requires an explicit,
+# reviewable change to this section.
+provider_config:
+  # Required because the batch above has an `https` source. `allowed_hosts`
+  # is an explicit host allowlist -- only exact hostname matches are staged;
+  # the source's own URL host is never trusted on its own.
+  https:
+    allowed_hosts:
+      - "example.contoso.com"
+
+  # Required because the batch above has an `azure_devops_wiki` source
+  # (the same `azure_devops` section also covers `azure_devops_git`
+  # locators, since both share one provider and Items API call shape).
+  # `allowed_repositories` is an explicit list of organization/project/
+  # repository scopes, each with its own `allowed_paths` prefix allowlist.
+  azure_devops:
+    allowed_repositories:
+      - organization: "contoso"
+        project: "MSS-COE"
+        repository: "MSS-COE.wiki"
+        allowed_paths:
+          - ".attachments/**"

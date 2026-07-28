@@ -29,8 +29,8 @@ DevOps Repos.
 - "GitHub Copilot" in this design means the **IDE/CLI assistant a human drives**,
   not the autonomous agent. Documentation and onboarding must say this plainly to
   avoid the common assumption.
-- Because maintenance is human-triggered, **the knowledge base has no built-in
-  forcing function against rot.** A separate mechanism (PR policy, Definition of
-  Done, scheduled lint) is required — see forthcoming decisions.
+- Because maintenance is human-triggered, **the knowledge base needs a forcing
+  function against rot.** ADR 0010 defines required PR policy and a scheduled
+  freshness queue.
 - Path C is the pre-agreed evolution if manual maintenance proves unsustainable;
   moving to B would be a migration, not an upgrade.

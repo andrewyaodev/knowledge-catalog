@@ -1,0 +1,14 @@
+version: 1
+tools:
+  - name: list_domains
+    description: List available business domains with summaries, owners, and freshness.
+  - name: get_domain_overview
+    description: Resolve one business domain and return its overview and section guide.
+  - name: search_domain
+    description: Search bounded business knowledge within selected sections of one domain.
+  - name: get_concept
+    description: Load selected heading chunks for one stable knowledge ID.
+  - name: get_related
+    description: Traverse declared relationships from one knowledge page.
+  - name: report_gap
+    description: Append a structured Gap Signal when governed knowledge is absent.

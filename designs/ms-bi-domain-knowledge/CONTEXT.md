@@ -44,30 +44,62 @@ by; each Business Domain has exactly one Owner. Business Domains are how
 ownership and periodic review are scoped.
 _Avoid_: "subject area", "topic", "workspace" (Fabric-loaded).
 
+**Domain Template**:
+The common navigation and placement contract every Business Domain implements:
+Overview, Key Concepts, Business Processes, Business Rules / Caveats, Key Business
+Events, and References. The template standardizes where agents look and write; it
+does not require every domain to contain every page type.
+_Avoid_: "taxonomy" (the template defines sections; page types define meaning).
+
 **Owner**:
 The single person accountable for a Business Domain's Concept pages —
 responsible for periodic review and for *verifying* that ingested knowledge is
 correct. The Owner reviews and approves; Copilot does the editing.
 _Avoid_: "maintainer" (implies who types the edits — that's Copilot), "steward".
 
+**Domain Reviewer**:
+A member of the domain's authorized ADO reviewer group who may attest to a page's
+business accuracy. The Owner remains accountable; Domain Reviewers prevent the
+Owner from becoming the only merge path.
+_Avoid_: "Owner" when referring to delegated review authority.
+
 **Verification**:
-In this bundle a page is trusted because an **Owner approved the PR that merged
-it** — not because it matches any system of record (tribal knowledge has no such
-record). Verification is therefore an Owner's *dated attestation*, and it decays:
-a page true when merged can silently go stale, so **freshness is tracked
-separately** from trust and is the thing periodic review renews.
+In this bundle a page is trusted because an **Owner or authorized Domain Reviewer
+approved the PR that merged it** — not because it matches any system of record
+(tribal knowledge has no such record). Verification is therefore a domain
+reviewer's *dated attestation*, and it decays: a page true when merged can silently
+go stale, so **freshness is tracked separately** from trust and is the thing
+periodic review renews.
 _Avoid_: "validation", "correctness", "ground truth" (there is none — only an
-Owner vouching as of a date).
+authorized domain reviewer vouching as of a date).
 
 **Operating Manual**:
 The instructions file that turns Copilot into a *disciplined* maintainer — it
-encodes the five types and their tests, the Ingest procedure (read `index.md`
-first, trace to a Raw Source, dedup against existing pages, stamp freshness), the
-guardrails (never edit Raw Sources, read-only toward Fabric, one concept per
-file), and the frontmatter contract. It is Karpathy's "schema" layer for this
-bundle.
+encodes the Domain Template, allowed page types and their tests, the Ingest
+procedure (read `index.md` first, trace to a Raw Source, dedup against existing
+pages, stamp freshness), the guardrails (never edit Raw Sources, read-only toward
+Fabric, one concept per file), and the frontmatter contract. It is Karpathy's
+"schema" layer for this bundle.
 _Avoid_: "schema" (collides hard with BI/DB schema — star schema, table schema),
 "prompt", "config".
+
+**Governed Knowledge Build**:
+The deterministic pipeline that validates source content and generates the Wiki,
+retrieval catalog, and freshness reports. It enforces mechanics, never business
+truth.
+_Avoid_: "sync" (the projections are derived and one-way), "publisher" (too narrow).
+
+**Generated Projection**:
+A read-only consumer view derived from the OKF source, such as the clean ADO Wiki
+or retrieval catalog. A projection can be rebuilt and never becomes an editable
+source of truth.
+_Avoid_: "copy" (implies an independently maintained store).
+
+**Retrieval Router**:
+The domain-aware MCP component that resolves a Business Domain, loads its
+Overview, searches a bounded section, reads selected concepts, and traverses
+related evidence. It owns progressive disclosure and context limits.
+_Avoid_: "file server" (listing and reading files is only its lowest-level adapter).
 
 **Ingest**:
 The dominant maintenance action: a human feeds a Raw Source (a decision, a
@@ -100,8 +132,8 @@ not correctness).
 
 ## Concept types
 
-The five OKF `type` values the bundle uses. Each answers a distinct question;
-that question is the test for which type a page is.
+The target design permits seven business `type` values and one support type. Each
+answers a distinct question; that question is the test for which type a page is.
 
 **Business Concept** — answers *"what is X?"*:
 A defined business idea or entity and what it precisely means (e.g. what counts
@@ -109,11 +141,25 @@ as an "Active Subscriber"). *Distinct from Decision (the **why**) and Gotcha (ho
 it's **distorted** in practice).*
 _Avoid_: "entity", "dimension" (Fabric-loaded), "definition".
 
-**Business Flow** — answers *"how does X happen?"*:
+**Business Process** — answers *"how does X happen?"*:
 An end-to-end business process as a sequence of steps and states (e.g. how a
 subscription renewal proceeds). *Descriptive, third-person — distinct from Runbook,
 which is prescriptive and tells **you** what to do.*
-_Avoid_: "pipeline" (Fabric/ETL-loaded), "workflow", "process" (too generic).
+_Avoid_: "pipeline" (Fabric/ETL-loaded), "workflow".
+
+**Business Rule** — answers *"what governs X?"*:
+A durable condition, inclusion rule, threshold, or policy that changes how a
+business concept, process, metric, or dashboard behaves. *Distinct from Decision:
+a rule states what governs the current state; a Decision records why the team
+chose it and what it rejected.*
+_Avoid_: "logic" (too technical), "requirement" (too broad).
+
+**Business Event** — answers *"what happened that changes business state?"*:
+A named occurrence that starts, ends, or changes a business state and therefore
+affects measurement or interpretation (e.g. a subscription renewal, cancellation,
+or grace-period entry). *Distinct from Business Process: an event is one
+occurrence; a process describes the sequence.*
+_Avoid_: "event row", "telemetry event" (implementation-loaded).
 
 **Decision** — answers *"why did we decide X?"*:
 A record of a business-domain choice, the alternatives considered, why one was
@@ -128,7 +174,8 @@ _Avoid_: "rationale", "note", "RFC".
 A prescriptive, trigger-driven procedure for a recurring operational situation —
 "when X, do 1-2-3", with hold/abort conditions (e.g. the month-end revenue refresh
 sequence). Business-facing operations, *not* pure infra ("restart the gateway").
-*Second-person and imperative — distinct from Business Flow, which merely describes.*
+*Second-person and imperative — distinct from Business Process, which merely
+describes.*
 _Avoid_: "SOP", "guide", "playbook" (unless the team already says playbook).
 
 **Gotcha** — answers *"what would surprise me about X?"*:
@@ -137,3 +184,9 @@ interpretation, plus the workaround (e.g. test tenants inflate MAU). Also covers
 known limitations ("by design it does **not** do Y") when they change how the data
 is read.
 _Avoid_: "note", "warning", "caveat" (as a page kind).
+
+**Source Reference** — answers *"which source supports this claim?"*:
+A support concept containing a permalink and an approved, redacted excerpt from a
+Raw Source. Source References support traceability and are excluded from normal
+business-knowledge navigation.
+_Avoid_: "Raw Source" (the original remains outside Git), "attachment".

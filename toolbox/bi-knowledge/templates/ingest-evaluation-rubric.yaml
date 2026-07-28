@@ -1,0 +1,43 @@
+# Example ingest-evaluate quality rubric (Task 11).
+#
+# This file documents the exact shape validated by `evaluationRubricSchema`
+# (toolbox/bi-knowledge/src/ingest/evaluation.ts) and consumed by the
+# `ingest-evaluate --workspace <path> --rubric <yaml> --report <json>` CLI
+# command. It is illustrative only -- no automation in this repository reads
+# this file directly.
+#
+# The rubric is a top-level array with exactly one record per finalized live
+# conversion submission that a human reviewer has scored. Every rubric
+# `source_id` must resolve to a finalized, non-discarded conversion envelope
+# already present under `<workspace>/ingest/snapshots/**/envelope.json` --
+# the command never trusts a rubric's declarations on their own.
+#
+# A production run additionally requires exactly 100 rubric records and at
+# least 20 records with readable_diagram_labels > 0 (diagram/slide-image
+# sources). This single-record example is far below both thresholds and is
+# meant only to demonstrate the record shape; it is not a valid production
+# rubric.
+- source_id: "source:11111111-1111-4111-8111-111111111111"
+  # Whether provenance metadata (origin locator, converted-at timestamp,
+  # Copilot product/session) is fully present for this source.
+  provenance_complete: true
+  # Structural page/slide/sheet coverage: how many structures the source
+  # actually has vs. how many the converted Markdown represents.
+  expected_structures: 20
+  represented_structures: 20
+  # Diagram visible-text recall: how many diagram labels were legible in the
+  # source image vs. how many the conversion recovered into text.
+  readable_diagram_labels: 12
+  recovered_diagram_labels: 11
+  # Asserted diagram relationship precision: how many relationships the
+  # conversion asserted between diagram elements vs. how many were correct.
+  asserted_relationships: 10
+  correct_relationships: 9
+  # Whether every claim in the generated summary is supported by the source.
+  summary_supported: true
+  # Whether unreadable or ambiguous elements were explicitly called out
+  # rather than silently omitted or guessed at.
+  uncertainty_complete: true
+  reviewer: "reviewer@example.com"
+  reviewed_at: "2026-07-27T10:00:00Z"
+  notes: ""
