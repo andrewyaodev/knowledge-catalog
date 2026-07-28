@@ -24,6 +24,10 @@ describe("ingest soak runner", () => {
       expect(report.accountedSources).toBe(40);
       expect(report.duplicateRegistryRecords).toBe(0);
       expect(report.resumed).toBe(true);
+      expect(report.exactDuplicateGate.expected).toBe(4);
+      expect(report.exactDuplicateGate.passed).toBe(true);
+      expect(report.nearDuplicateGate.expected).toBe(4);
+      expect(report.nearDuplicateGate.passed).toBe(true);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
