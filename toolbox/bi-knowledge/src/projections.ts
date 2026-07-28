@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { access, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { stringify as stringifyYaml } from "yaml";
 
-import type {
-  CatalogBuild,
-  CatalogDomain,
-  CatalogPage,
-  SectionName,
-  ValidationIssue,
+import {
+  sectionNames,
+  type CatalogBuild,
+  type CatalogDomain,
+  type CatalogPage,
+  type SectionName,
+  type ValidationIssue,
 } from "./contracts.js";
 
 const sectionLabels: Readonly<Record<SectionName, string>> = {
@@ -23,6 +25,7 @@ export interface ProjectionResult {
   catalogPath: string;
   validationReportPath: string;
   freshnessReportPath: string;
+  domainsRoot: string;
   wikiRoot: string;
 }
 
@@ -35,8 +38,6 @@ export async function writeProjections(
   if (errors.length > 0) {
     throw new Error(`Projection blocked by ${errors.length} validation error(s)`);
   }
-  const wikiPaths = buildWikiPathMap(catalog);
-
   const resolvedOutput = path.resolve(outputRoot);
   const tempRoot = `${resolvedOutput}.tmp-${randomUUID()}`;
   await rm(tempRoot, { recursive: true, force: true });
@@ -48,6 +49,8 @@ export async function writeProjections(
     await writeJson(path.join(tempRoot, "catalog.json"), { ...catalog, issues });
     await writeJson(path.join(tempRoot, "validation-report.json"), buildValidationReport(issues));
     await writeJson(path.join(tempRoot, "freshness-report.json"), buildFreshnessReport(catalog));
+    await renderCompiledDomains(catalog, path.join(tempRoot, "domains"));
+    const wikiPaths = buildWikiPathMap(catalog);
     await renderWiki(catalog, wikiRoot, wikiPaths);
     await verifyProjection(tempRoot, catalog, wikiPaths);
 
@@ -63,6 +66,7 @@ export async function writeProjections(
     catalogPath: path.join(resolvedOutput, "catalog.json"),
     validationReportPath: path.join(resolvedOutput, "validation-report.json"),
     freshnessReportPath: path.join(resolvedOutput, "freshness-report.json"),
+    domainsRoot: path.join(resolvedOutput, "domains"),
     wikiRoot: path.join(resolvedOutput, "wiki"),
   };
 }
@@ -103,6 +107,59 @@ export function buildFreshnessReport(catalog: CatalogBuild): object {
       })
       .filter((domain) => domain.duePages.length > 0),
   };
+}
+
+async function renderCompiledDomains(catalog: CatalogBuild, domainsRoot: string): Promise<void> {
+  await mkdir(domainsRoot, { recursive: true });
+  const outputOwners = new Map<string, string>();
+
+  for (const domain of catalog.domains) {
+    const domainRoot = path.join(domainsRoot, domain.manifest.id);
+    await mkdir(domainRoot, { recursive: true });
+    await writeFile(path.join(domainRoot, "domain.yaml"), stringifyYaml(domain.manifest), "utf8");
+    await writeFile(path.join(domainRoot, "index.md"), `${domain.overview.trimEnd()}\n`, "utf8");
+
+    for (const section of sectionNames) {
+      await mkdir(path.join(domainRoot, section), { recursive: true });
+    }
+
+    for (const page of domain.pages) {
+      const relativePath = compiledPageRelativePath(domain, page);
+      const collisionKey = `${domain.manifest.id}/${relativePath}`.toLowerCase();
+      const owner = outputOwners.get(collisionKey);
+      if (owner) {
+        throw new Error(
+          `Compiled domain path collision: ${page.path} and ${owner} both map to ${collisionKey}`,
+        );
+      }
+      outputOwners.set(collisionKey, page.path);
+
+      const destination = path.join(domainRoot, ...relativePath.split("/"));
+      await mkdir(path.dirname(destination), { recursive: true });
+      await writeFile(destination, serializeCompiledPage(page), "utf8");
+    }
+  }
+}
+
+function compiledPageRelativePath(domain: CatalogDomain, page: CatalogPage): string {
+  const relativePath = path.posix.relative(domain.path, page.path);
+  if (
+    relativePath === "" ||
+    relativePath === ".." ||
+    relativePath.startsWith("../") ||
+    path.posix.isAbsolute(relativePath)
+  ) {
+    throw new Error(`Governed page is outside its domain: ${page.path}`);
+  }
+  if (relativePath.split("/", 1)[0] !== page.section) {
+    throw new Error(`Governed page section does not match its path: ${page.path}`);
+  }
+  return relativePath;
+}
+
+function serializeCompiledPage(page: CatalogPage): string {
+  const yaml = stringifyYaml(page.metadata).trimEnd();
+  return `---\n${yaml}\n---\n\n${page.body.trimEnd()}\n`;
 }
 
 async function renderWiki(
@@ -319,6 +376,8 @@ async function verifyProjection(
     throw new Error("Generated catalog failed structural verification");
   }
 
+  await verifyCompiledDomains(path.join(tempRoot, "domains"), catalog);
+
   const markdownFiles = await listFiles(path.join(tempRoot, "wiki"));
   if (markdownFiles.length === 0) {
     throw new Error("Generated Wiki contains no Markdown pages");
@@ -352,6 +411,38 @@ async function verifyProjection(
     await access(path.join(wikiRoot, ...outputPath.split("/")));
   }
   await verifyWikiLinks(wikiRoot, markdownFiles);
+}
+
+async function verifyCompiledDomains(domainsRoot: string, catalog: CatalogBuild): Promise<void> {
+  const markdownFiles = await listFiles(domainsRoot);
+  const expectedCount =
+    catalog.domains.length +
+    catalog.domains.reduce((count, domain) => count + domain.pages.length, 0);
+  if (markdownFiles.length !== expectedCount) {
+    throw new Error(
+      `Compiled domains contain ${markdownFiles.length} Markdown pages; expected ${expectedCount}`,
+    );
+  }
+
+  for (const domain of catalog.domains) {
+    const domainRoot = path.join(domainsRoot, domain.manifest.id);
+    const manifest = await readFile(path.join(domainRoot, "domain.yaml"), "utf8");
+    if (manifest !== stringifyYaml(domain.manifest)) {
+      throw new Error(`Compiled domain manifest failed verification: ${domain.manifest.id}`);
+    }
+    const overview = await readFile(path.join(domainRoot, "index.md"), "utf8");
+    if (overview !== `${domain.overview.trimEnd()}\n`) {
+      throw new Error(`Compiled domain overview failed verification: ${domain.manifest.id}`);
+    }
+
+    for (const page of domain.pages) {
+      const relativePath = compiledPageRelativePath(domain, page);
+      const destination = path.join(domainRoot, ...relativePath.split("/"));
+      if ((await readFile(destination, "utf8")) !== serializeCompiledPage(page)) {
+        throw new Error(`Compiled domain page failed verification: ${page.path}`);
+      }
+    }
+  }
 }
 
 async function verifyWikiLinks(wikiRoot: string, markdownFiles: string[]): Promise<void> {

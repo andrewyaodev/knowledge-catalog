@@ -27,6 +27,29 @@ describe("generated projections", () => {
     const second = await writeProjections(catalog, issues, path.join(parent, "second"));
 
     expect(await readFile(first.catalogPath, "utf8")).toBe(await readFile(second.catalogPath, "utf8"));
+    expect(
+      await readFile(path.join(first.domainsRoot, "customer-support", "domain.yaml"), "utf8"),
+    ).toBe(
+      await readFile(path.join(second.domainsRoot, "customer-support", "domain.yaml"), "utf8"),
+    );
+    const compiledConcept = await readFile(
+      path.join(first.domainsRoot, "customer-support", "concepts", "active-case.md"),
+      "utf8",
+    );
+    expect(compiledConcept).toContain("type: business-concept");
+    expect(compiledConcept).toContain("# Active case");
+    expect(
+      await readFile(path.join(first.domainsRoot, "customer-support", "index.md"), "utf8"),
+    ).toContain("# Business Overview");
+    const compiledBundle = await loadBundle(
+      new LocalKnowledgeSource(first.outputRoot, "compiled-ref"),
+    );
+    const compiledCatalog = buildCatalog(compiledBundle, new Date("2027-03-01T00:00:00Z"));
+    expect(
+      validateBundle(compiledBundle, compiledCatalog).filter(
+        (issue) => issue.severity === "error",
+      ),
+    ).toEqual([]);
     expect(await readFile(path.join(first.wikiRoot, ".order"), "utf8")).toBe("Business-Domains\n");
 
     const concept = await readFile(
@@ -94,6 +117,25 @@ describe("generated projections", () => {
 
     await expect(writeProjections(catalog, [], path.join(parent, "collision"))).rejects.toThrow(
       "projection path collision",
+    );
+  });
+
+  test("rejects case-insensitive compiled domain path collisions", async () => {
+    const parent = await mkdtemp(path.join(os.tmpdir(), "bi-knowledge-"));
+    cleanup.push(parent);
+    const bundle = await loadBundle(new LocalKnowledgeSource(fixtureRoot));
+    const catalog = buildCatalog(bundle, new Date("2026-07-24T00:00:00Z"));
+    const original = catalog.domains[0]!.pages.find(
+      (page) => page.metadata.knowledge_id === "support.concept.active-case",
+    )!;
+    catalog.domains[0]!.pages.push({
+      ...original,
+      path: "domains/customer-support/concepts/ACTIVE-CASE.md",
+      metadata: { ...original.metadata, knowledge_id: "support.concept.active-case-uppercase" },
+    });
+
+    await expect(writeProjections(catalog, [], path.join(parent, "collision"))).rejects.toThrow(
+      "Compiled domain path collision",
     );
   });
 });

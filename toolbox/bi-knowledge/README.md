@@ -2,8 +2,9 @@
 
 `coe-bi-knowledge` is the executable reference implementation for the
 [Governed BI Domain Knowledge design](../../docs/superpowers/specs/2026-07-23-governed-bi-domain-knowledge-design.md).
-It keeps Markdown authoritative and generates two read-only projections:
+It keeps Markdown authoritative and generates three read-only projections:
 
+- a normalized, reviewable `domains/` Markdown tree;
 - a clean Azure DevOps Wiki tree; and
 - a normalized retrieval catalog served by a domain-aware MCP router.
 
@@ -61,6 +62,10 @@ node dist\cli.js build `
 
 The build refuses to create projections if validation has an error. Warnings,
 including overdue review dates, remain visible in the reports and catalog.
+The output directory contains `domains/`, `wiki/`, `catalog.json`,
+`validation-report.json`, and `freshness-report.json`. The generated `domains/`
+tree is a deterministic compiled projection for inspection and packaging; it
+does not replace the authoritative source tree or bypass promotion review.
 
 ### Azure DevOps source
 
