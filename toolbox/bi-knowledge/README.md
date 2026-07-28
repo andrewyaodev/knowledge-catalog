@@ -51,6 +51,14 @@ npm run check
 npm run build
 ```
 
+`npm run check` runs `compile` then `bun test` (all unit and integration tests except
+the soak harness). It does **not** run the 2-GB production soak profile. Use the
+separate `test:ingest-soak` script to run the full pressure test:
+
+```powershell
+npm run test:ingest-soak -- --workspace C:\temp\soak-workspace
+```
+
 ## Validate and build
 
 ```powershell
@@ -130,11 +138,12 @@ Adjust `--terminal-state` when the target process uses different completed state
 
 ## Ingest workflow
 
-The ingest workflow (Tasks 1-8) stages external sources, converts them with a
-Copilot product under human supervision, analyzes accepted evidence for
-duplicates, and proposes governed pages for review. The CLI exposes it as six
-commands, each parsing strict YAML/JSON input and printing machine-readable
-JSON on stdout. Every command exits `1` on error or incomplete validation.
+The ingest workflow stages external sources, converts them with a Copilot
+product under human supervision, analyzes accepted evidence for duplicates,
+and proposes governed pages for review. The CLI exposes **six ingest workflow
+commands** (plus two CLI-only operational commands; see below). Every workflow
+command parses strict YAML/JSON input and prints machine-readable JSON on
+stdout. Every command exits `1` on error or incomplete validation.
 **There is no command that writes directly to `domains/`** — proposed pages,
 source references, and review packages are always written under `ingest/`,
 never copied into a governed domain automatically.
@@ -147,6 +156,62 @@ node dist\cli.js ingest-propose  --proposal <yaml> --workspace <path> [--catalog
 node dist\cli.js ingest-validate --source <repository-root>
 node dist\cli.js ingest-cleanup  --ingest-id <id> --source-version <id> --workspace <path>
 ```
+
+### Supported source formats
+
+| Format | MIME type | Notes |
+| --- | --- | --- |
+| Markdown | `text/markdown` | Fully supported. |
+| PNG | `image/png` | Supported. Converted markdown must include `## Visible text` and `## Narrative`. |
+| JPEG | `image/jpeg` | Supported. Same requirements as PNG. |
+
+Formats not listed above are not supported and will be rejected by `ingest-prepare` at the locator-validation step. Binary blobs without an explicit supported MIME type fail closed before any staging attempt.
+
+### Registry and snapshot layout
+
+```text
+<workspace>/
+  ingest/
+    registry.jsonl                              append-only, one event per line
+    batches/<ingestId-suffix>/
+      manifest.yaml                             staged batch manifest
+      report.jsonl                              conversion report rows
+      promotion/
+        proposed-pages/
+          domains/<domainId>/<section>/<page>.md
+          domains/<domainId>/review/<section>/<page>.review.json
+          references/<sourceKnowledgeIdSuffix>.md
+    snapshots/<sourceId-suffix>/<sourceVersionId-suffix>/
+      envelope.json                             durable, verified conversion evidence
+      converted.md                              hash-verified snapshot
+  staging/<ingestId-suffix>/                    temporary; removed by ingest-cleanup
+```
+
+`ingestId-suffix` strips the `ingest:` prefix from the fully-qualified ID; similarly `source:` and `source-version:` prefixes are stripped to form filesystem-safe path segments.
+
+### Deletion and provider-drift
+
+`ingest-cleanup` only discards a source version that has reached a terminal
+or paused status (`converted`, `needs-review`, `already-ingested`,
+`promotion-proposed`, or `failed`). A source version that is staged
+(`fingerprinted`) or actively converting (`converting`) cannot be discarded —
+this prevents cleanup from deleting staged bytes an in-flight conversion could
+still read. Re-run `ingest-cleanup` once the source version reaches a terminal
+or paused status.
+
+Provider drift — when the same canonical locator resolves to a different
+provider item ID or ETag on a subsequent ingest — is recorded in the envelope
+as a `provider_changed` status and surfaces in the promotion proposal evidence.
+The reviewer decides whether the drift is safe to accept before approving promotion.
+
+### Classification attestation
+
+Every source-reference page written to `domains/` must carry a `classification`
+frontmatter field (minimum three characters). This field is set by the reviewer
+during promotion and is validated by the domain loader. The ingest workflow
+records the original Copilot product and session ID in the envelope; these
+appear verbatim in the review document so the provenance chain from raw source to
+governed page is auditable end to end.
 
 `ingest-validate` returns success (`{"valid":true,"issues":[]}`) when no
 `ingest/` directory exists yet, so it is safe to run unconditionally in CI. The
@@ -161,14 +226,6 @@ organization/project/repository/path/ref scopes) — a source whose provider
 has no matching config in `provider_config` fails closed before any network
 call or authentication attempt. Allowlists are never derived from a source's
 own locator.
-
-`ingest-cleanup` only discards a source version that has reached a terminal or
-paused status (`converted`, `needs-review`, `failed`, `deferred`, or
-`promotion-proposed`). A source version that is only staged
-(`fingerprinted`) or actively converting (`converting`) cannot be discarded —
-this is intentional, so cleanup never deletes staged bytes an in-flight
-conversion could still be reading. Re-run `ingest-cleanup` once the source
-version reaches a terminal or paused status.
 
 Operator flow:
 
@@ -271,6 +328,25 @@ Markdown and 32 PNG files (79 supported sources total) — fewer than the 100
 required for a production evaluation. A production run needs additional
 supported sources before it can proceed; the exactly-100 gate is not relaxed
 to accommodate the smaller checkout.
+
+## Ingest load testing (ingest-soak)
+
+`ingest-soak` is a CLI-only pressure-test harness that drives the full
+`prepare → finalize → analyze` pipeline against a synthetic source corpus and
+measures throughput, memory ceiling, and error rates. It is **not** one of the
+six MCP tools and **not** one of the six ingest workflow commands; it is an
+operational diagnostic run manually or in a dedicated pipeline job.
+
+```powershell
+# Smoke profile — 40 sources, ~8 MB; safe for developer machines and CI
+node dist\cli.js ingest-soak --profile smoke --workspace C:\temp\soak-workspace
+
+# Production profile — 1 000 sources, ~2 GB, 200 images; requires dedicated runner
+node dist\cli.js ingest-soak --profile production --workspace C:\temp\soak-workspace
+```
+
+`npm run check` never runs `ingest-soak`. Use `npm run test:ingest-soak` (which
+sets a 30-minute timeout) to run the harness from the package scripts.
 
 ## Azure Pipelines deployment
 
