@@ -131,6 +131,22 @@ Near-duplicate sources detected by `ingest-analyze` (including `format-variant`
 hits where the normalized text is identical but the raw SHA differs) are flagged
 in the proposal for human decision — they are **never** auto-merged.
 
+### Provider status attestation
+
+A promotion proposal's evidence carries a reviewer-declared, self-attested
+`provider_status` (`verified`, `provider_changed`, `provider_unavailable`, or
+`provider_unverifiable`) — the reviewer's own judgment after comparing the
+accepted snapshot's recorded provider identity against the upstream source.
+**Automatic provider re-resolution/revalidation at promotion time is deferred
+and not implemented**: nothing in this pipeline re-fetches a source or
+compares it against a prior ingest to detect drift automatically, and no
+`provider_changed` (or any other drift) status is ever recorded on the
+`SourceEnvelope` itself — its `status` field is only the source-version
+lifecycle status. `ingest-validate` calls `validatePromotionProposal` against
+every discovered review, which requires at least one surfaced warning
+whenever `provider_status` is not `verified`, so a reviewer's non-verified
+judgment remains visible and checkable in the durable evidence.
+
 ### Deletion and provider-drift
 
 Deleting or renaming an upstream source does not automatically remove the

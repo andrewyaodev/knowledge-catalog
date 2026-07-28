@@ -178,8 +178,8 @@ Formats not listed above are not supported and will be rejected by `ingest-prepa
 
 ```text
 <workspace>/
+  registry.jsonl                                  append-only, one event per line
   ingest/
-    registry.jsonl                              append-only, one event per line
     batches/<ingestId-suffix>/
       manifest.yaml                             staged batch manifest
       report.jsonl                              conversion report rows
@@ -199,17 +199,29 @@ Formats not listed above are not supported and will be rejected by `ingest-prepa
 ### Deletion and provider-drift
 
 `ingest-cleanup` only discards a source version that has reached a terminal
-or paused status (`converted`, `needs-review`, `already-ingested`,
-`promotion-proposed`, or `failed`). A source version that is staged
+or paused status (`converted`, `needs-review`, `failed`, `promotion-proposed`,
+or `deferred`). A source version that is staged
 (`fingerprinted`) or actively converting (`converting`) cannot be discarded —
 this prevents cleanup from deleting staged bytes an in-flight conversion could
 still read. Re-run `ingest-cleanup` once the source version reaches a terminal
 or paused status.
 
-Provider drift — when the same canonical locator resolves to a different
-provider item ID or ETag on a subsequent ingest — is recorded in the envelope
-as a `provider_changed` status and surfaces in the promotion proposal evidence.
-The reviewer decides whether the drift is safe to accept before approving promotion.
+`provider_status` (`verified`, `provider_changed`, `provider_unavailable`, or
+`provider_unverifiable`) in a promotion proposal's evidence is
+reviewer-declared, self-attested promotion evidence — the reviewer sets it
+after comparing the accepted snapshot's recorded provider identity against
+the upstream source before approving promotion. **The implementation does
+not automatically re-resolve or re-fetch a source's provider at promotion
+time** to detect drift; there is no automatic comparison against a prior
+ingest and no `provider_changed` status recorded automatically anywhere,
+including on the `SourceEnvelope` itself (its `status` field is the
+lifecycle status — `discovered`, `fingerprinted`, `converted`, and so on —
+never a provider-drift indicator). Automatic provider revalidation is
+deferred/not implemented. A non-`verified` `provider_status` must carry at
+least one surfaced warning — `ingest-validate` calls `validatePromotionProposal`
+against every discovered review and flags one that declares a non-verified
+status with no warnings — so the reviewer's judgment remains visible and
+checkable in the durable evidence.
 
 ### Classification attestation
 
