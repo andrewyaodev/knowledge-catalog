@@ -1,0 +1,12 @@
+id: partner-enablement
+title: Partner Enablement
+owner: Vivian Luo
+reviewers:
+  - Vincent Hao
+  - Sunny Tran
+review_interval_days: 180
+summary: Business knowledge for partner-facing Concierge and Technical Presales and Deployment services, including eligibility, engagement, fulfillment, handoffs, and measurement.
+synonyms:
+  - Partner Concierge
+  - Technical Presales and Deployment
+  - TP&D

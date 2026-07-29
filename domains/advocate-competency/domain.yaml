@@ -1,0 +1,13 @@
+id: advocate-competency
+title: Advocate Competency
+owner: Joseph Kane
+reviewers:
+  - Grace Le
+  - Andrew Yao
+review_interval_days: 180
+summary: Cross-line-of-business knowledge for interpreting advocate competency and performance levels, KPI inputs, validity guardrails, and management uses.
+synonyms:
+  - Advocate Competency Level
+  - Advocate Performance Level
+  - ACL
+  - APL

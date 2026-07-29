@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "modern-work-support-operations",
+  "section": "processes",
+  "knowledge_id": "modern-work-support-operations:case-health-exception-triage",
+  "source_reference_knowledge_ids": [
+    "source:97ab9174-20d0-4b6a-a159-f4d2cbccc9ab",
+    "source:8b218856-6797-4d20-b944-726549bcc60f",
+    "source:99ea2402-efc3-438f-a41d-a5c00d1d2890"
+  ],
+  "source_version_ids": [
+    "source-version:94064e70-3008-4169-bdb6-42e537a19c03",
+    "source-version:3eb3b13e-f7b9-425b-973b-8a90fd50349f",
+    "source-version:64fe1d53-54c7-415f-bb9e-1bf8547357a5"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The Outliers population is a narrow report-defined slice, not an approved universal outlier definition.",
+    "The evidence does not distinguish all approved business filters from temporary report configuration.",
+    "Backlog capacity is retained conceptually; report-specific DAX and snapshot mechanics are not promoted."
+  ],
+  "owner": "Sanatan Sanadhya",
+  "reviewer_group": [
+    "Kaylin Ly",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:43:13.107Z"
+}

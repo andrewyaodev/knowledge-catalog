@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "domain_id": "advertising-services-support",
+  "section": "processes",
+  "knowledge_id": "advertising-services-support:advertiser-support-escalation",
+  "source_reference_knowledge_ids": [
+    "source:da38d7a2-13cc-421b-8c47-3fb7984169a8",
+    "source:9933c8e8-0627-41d3-b79e-74910652b6cc",
+    "source:f6824a02-4588-47e9-b2b0-72552682232f",
+    "source:c35eb4bd-d8be-4db7-948a-402bc28f1de1"
+  ],
+  "source_version_ids": [
+    "source-version:6af51241-69a5-4868-819f-7bcbdf45b4de",
+    "source-version:f644f92b-d51e-4cb4-b55a-e4f9bce1a3d1",
+    "source-version:f6b788b6-3f69-4a14-aaad-9e83195cdfd5",
+    "source-version:1bf57241-4bdb-4012-b8b4-c8616f51a5c1"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The evidence does not supply routing conditions for Tier 2, ASTS, or Ads Engineering.",
+    "It is unclear whether those destinations are sequential or conditional.",
+    "Current proactive outbound support status is not independently verified beyond the cessation statement."
+  ],
+  "owner": "Joseph Kane",
+  "reviewer_group": [
+    "Alice Dang",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:42:47.960Z"
+}

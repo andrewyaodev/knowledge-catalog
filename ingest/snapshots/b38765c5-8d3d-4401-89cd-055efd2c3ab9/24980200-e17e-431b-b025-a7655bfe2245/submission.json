@@ -1,0 +1,141 @@
+{
+  "source_id": "source:b38765c5-8d3d-4401-89cd-055efd2c3ab9",
+  "source_version_id": "source-version:24980200-e17e-431b-b025-a7655bfe2245",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\b38765c5-8d3d-4401-89cd-055efd2c3ab9\\24980200-e17e-431b-b025-a7655bfe2245\\converted.md",
+  "summary": "Image conversion preserving three partner go-to-market activity tracks, their visible labels, vertical sequencing, grouped activities, and the uncertainty of unlabeled arrow semantics.",
+  "warnings": [
+    "Downward arrows are unlabeled; the connection labels record visual sequencing only."
+  ],
+  "uncertainties": [
+    "The exact business semantics of the unlabeled downward arrows are not stated; interpreting them as ordered progression is inferred from their direction and placement."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "Attract New Customers",
+      "DMC (Digital Marketing Content)",
+      "Business Profile Optimization",
+      "CloudAscent",
+      "Prepare for Customer Conversations",
+      "ACR Associations",
+      "Incentives",
+      "Skilling for Partners",
+      "Solutions Partner Designation Attainment",
+      "Partner Technical Consultations",
+      "Position Your Solution",
+      "Attain Co-Sell Status",
+      "Marketplace Publishing",
+      "Solution Plays",
+      "Solution Assessment"
+    ],
+    "nodes": [
+      "Attract New Customers",
+      "DMC (Digital Marketing Content)",
+      "Business Profile Optimization",
+      "CloudAscent",
+      "Prepare for Customer Conversations",
+      "ACR Associations",
+      "Incentives",
+      "Skilling for Partners",
+      "Solutions Partner Designation Attainment",
+      "Partner Technical Consultations",
+      "Position Your Solution",
+      "Attain Co-Sell Status",
+      "Marketplace Publishing",
+      "Solution Plays",
+      "Solution Assessment"
+    ],
+    "connections": [
+      {
+        "from": "Attract New Customers",
+        "to": "DMC (Digital Marketing Content)",
+        "label": "unlabeled downward arrow"
+      },
+      {
+        "from": "DMC (Digital Marketing Content)",
+        "to": "Business Profile Optimization",
+        "label": "unlabeled downward arrow"
+      },
+      {
+        "from": "Business Profile Optimization",
+        "to": "CloudAscent",
+        "label": "unlabeled downward arrow"
+      },
+      {
+        "from": "Prepare for Customer Conversations",
+        "to": "ACR Associations",
+        "label": "unlabeled downward arrow"
+      },
+      {
+        "from": "ACR Associations",
+        "to": "Incentives",
+        "label": "unlabeled downward arrow"
+      },
+      {
+        "from": "Incentives",
+        "to": "Skilling for Partners",
+        "label": "unlabeled downward arrow"
+      },
+      {
+        "from": "Skilling for Partners",
+        "to": "Solutions Partner Designation Attainment",
+        "label": "unlabeled downward arrow"
+      },
+      {
+        "from": "Solutions Partner Designation Attainment",
+        "to": "Partner Technical Consultations",
+        "label": "unlabeled downward arrow"
+      },
+      {
+        "from": "Position Your Solution",
+        "to": "Attain Co-Sell Status",
+        "label": "unlabeled downward arrow"
+      },
+      {
+        "from": "Attain Co-Sell Status",
+        "to": "Marketplace Publishing",
+        "label": "unlabeled downward arrow"
+      },
+      {
+        "from": "Marketplace Publishing",
+        "to": "Solution Plays",
+        "label": "unlabeled downward arrow"
+      },
+      {
+        "from": "Solution Plays",
+        "to": "Solution Assessment",
+        "label": "unlabeled downward arrow"
+      }
+    ],
+    "groups": [
+      {
+        "name": "Attract New Customers",
+        "members": [
+          "DMC (Digital Marketing Content)",
+          "Business Profile Optimization",
+          "CloudAscent"
+        ]
+      },
+      {
+        "name": "Prepare for Customer Conversations",
+        "members": [
+          "ACR Associations",
+          "Incentives",
+          "Skilling for Partners",
+          "Solutions Partner Designation Attainment",
+          "Partner Technical Consultations"
+        ]
+      },
+      {
+        "name": "Position Your Solution",
+        "members": [
+          "Attain Co-Sell Status",
+          "Marketplace Publishing",
+          "Solution Plays",
+          "Solution Assessment"
+        ]
+      }
+    ]
+  }
+}

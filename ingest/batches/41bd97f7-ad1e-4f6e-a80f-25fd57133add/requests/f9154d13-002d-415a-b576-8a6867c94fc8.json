@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "source_id": "source:4a702fe7-02c3-4815-9e09-7ef17f93cb14",
+  "source_version_id": "source-version:f9154d13-002d-415a-b576-8a6867c94fc8",
+  "staged_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\staging\\41bd97f7-ad1e-4f6e-a80f-25fd57133add\\f6f5ab52-82ea-467d-8b25-5af502bef5b4.md",
+  "mime_type": "text/markdown",
+  "required_sections": [],
+  "limits": {
+    "max_source_bytes": 262144000,
+    "max_markdown_bytes": 262144000
+  },
+  "copilot_product": "github-copilot",
+  "instructions": [
+    "Use only the selected Copilot product and the tools already available to it for this conversion; do not invoke any separate OCR, vision, embedding, or document-intelligence service.",
+    "Never invent content for text that is unreadable, unclear, ambiguous, or missing from the source -- record it as an explicit uncertainty instead of guessing.",
+    "Preserve the full extracted content of the source rather than a summary alone.",
+    "For images and slides, separate visible text, structured relationships (nodes, connections, and groups), narrative description, and explicit uncertainty into distinct sections."
+  ],
+  "output": {
+    "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\4a702fe7-02c3-4815-9e09-7ef17f93cb14\\f9154d13-002d-415a-b576-8a6867c94fc8\\converted.md",
+    "submission_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\4a702fe7-02c3-4815-9e09-7ef17f93cb14\\f9154d13-002d-415a-b576-8a6867c94fc8\\submission.json"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:99ea2402-efc3-438f-a41d-a5c00d1d2890",
+  "source_version_id": "source-version:64fe1d53-54c7-415f-bb9e-1bf8547357a5",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\MW-FoF.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\MW-FoF.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "MW-FoF.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 36295,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:18.862Z",
+    "raw_sha256": "8d476601756f686f21f79d5aafc6bef193fd8f67aa909bdf0667e60abbb1ca2d"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:19.043Z",
+    "markdown_sha256": "8d476601756f686f21f79d5aafc6bef193fd8f67aa909bdf0667e60abbb1ca2d",
+    "normalized_text_sha256": "710ec18c6253bf0a752278fc49b733f067f8ec2c13e2ce491f1d7fbbc4801494",
+    "near_duplicate_fingerprint": "simhash64:v1:37572413cf7586dd",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"MW FoF - Complete Data & Report Documentation\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

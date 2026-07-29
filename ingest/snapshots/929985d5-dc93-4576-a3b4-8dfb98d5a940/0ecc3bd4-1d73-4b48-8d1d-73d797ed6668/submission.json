@@ -1,0 +1,217 @@
+{
+  "source_id": "source:929985d5-dc93-4576-a3b4-8dfb98d5a940",
+  "source_version_id": "source-version:0ecc3bd4-1d73-4b48-8d1d-73d797ed6668",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\929985d5-dc93-4576-a3b4-8dfb98d5a940\\0ecc3bd4-1d73-4b48-8d1d-73d797ed6668\\converted.md",
+  "summary": "A Microsoft AI Cloud Partner Program Concierge diagram showing journey entry, specialist analysis, four partner phases, customizable services, a multi-week timeline, and reactivation.",
+  "warnings": [],
+  "uncertainties": [
+    "“Specialization (Q1)” and “Cosell Ready” are transcribed as they appear; their small type makes the parenthetical and capitalization less certain than the surrounding text.",
+    "The arrows explicitly show the broad flow, but exact scheduling of individual Concierge services within Weeks 1–5 is not mapped in the image."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "Microsoft AI Cloud Partner Program Concierge",
+      "What does the Partner Journey look like?",
+      "In response to CPE:",
+      "“It's difficult to do business with Microsoft”",
+      "JOURNEY BEGINS BY:",
+      "Partner Center Activation",
+      "Proactive Invitation",
+      "All about MAICPP",
+      "Specialization (Q1)",
+      "Solution Designation",
+      "Capability Score",
+      "Attract new customers",
+      "Demand Generation",
+      "Profile Optimization",
+      "Increase pipeline",
+      "Customer conversations",
+      "Training",
+      "Incentives",
+      "Position your solution",
+      "Cosell Ready",
+      "Presales Technical Consult",
+      "Solution Plays",
+      "Available Concierge Services",
+      "(customizable approach)",
+      "Solution designation",
+      "Benefits Packages",
+      "Solution assessment",
+      "Digital Marketing Resources",
+      "Skilling for partners",
+      "Marketplace Publishing",
+      "Microsoft AI Cloud Partner Program",
+      "Specialization",
+      "Solution Plays",
+      "Cloud Ascent",
+      "Partner incentives",
+      "Business profile setup",
+      "Profile optimization and referral management",
+      "Partner Technical Consultations",
+      "Acceleration Specialist performs partner analysis to identify opportunities",
+      "Partners can reactivate Concierge benefit via Partner Center",
+      "Journey timeline",
+      "Kick off + introduce services",
+      "Week 1",
+      "Week 2",
+      "Week 3",
+      "Week 4",
+      "Week 5",
+      "Up to 2-3 months",
+      "Microsoft Confidential—Internal Only"
+    ],
+    "nodes": [
+      "Journey begins — Partner Center Activation or Proactive Invitation.",
+      "Acceleration Specialist — performs partner analysis to identify opportunities.",
+      "All about MAICPP — Specialization (Q1), Solution Designation, and Capability Score.",
+      "Attract new customers — Demand Generation, Profile Optimization, and Increase pipeline.",
+      "Customer conversations — Training and Incentives.",
+      "Position your solution — Cosell Ready, Presales Technical Consult, and Solution Plays.",
+      "Solution designation — available concierge service.",
+      "Benefits Packages — available concierge service.",
+      "Solution assessment — available concierge service.",
+      "Digital Marketing Resources — available concierge service.",
+      "Skilling for partners — available concierge service.",
+      "Marketplace Publishing — available concierge service.",
+      "Microsoft AI Cloud Partner Program — available concierge service.",
+      "Specialization — available concierge service.",
+      "Solution Plays — available concierge service.",
+      "Cloud Ascent — available concierge service.",
+      "Partner incentives — available concierge service.",
+      "Business profile setup — available concierge service.",
+      "Profile optimization and referral management — available concierge service.",
+      "Partner Technical Consultations — available concierge service.",
+      "Kick off + introduce services — first journey timeline milestone.",
+      "Week 1 — journey timeline milestone.",
+      "Week 2 — journey timeline milestone.",
+      "Week 3 — journey timeline milestone.",
+      "Week 4 — journey timeline milestone.",
+      "Week 5 — journey timeline milestone.",
+      "Up to 2-3 months — final displayed journey timeline milestone.",
+      "Concierge reactivation — partners can reactivate the Concierge benefit via Partner Center."
+    ],
+    "connections": [
+      {
+        "from": "Journey begins",
+        "to": "Acceleration Specialist",
+        "label": "downward arrow"
+      },
+      {
+        "from": "Acceleration Specialist",
+        "to": "Kick off + introduce services",
+        "label": "downward arrow into the journey timeline"
+      },
+      {
+        "from": "Journey begins",
+        "to": "All about MAICPP",
+        "label": "rightward arrow into the partner-journey phases"
+      },
+      {
+        "from": "All about MAICPP",
+        "to": "Attract new customers",
+        "label": "sequential chevron"
+      },
+      {
+        "from": "Attract new customers",
+        "to": "Customer conversations",
+        "label": "sequential chevron"
+      },
+      {
+        "from": "Customer conversations",
+        "to": "Position your solution",
+        "label": "sequential chevron"
+      },
+      {
+        "from": "Kick off + introduce services",
+        "to": "Week 1",
+        "label": "timeline order"
+      },
+      {
+        "from": "Week 1",
+        "to": "Week 2",
+        "label": "timeline order"
+      },
+      {
+        "from": "Week 2",
+        "to": "Week 3",
+        "label": "timeline order"
+      },
+      {
+        "from": "Week 3",
+        "to": "Week 4",
+        "label": "timeline order"
+      },
+      {
+        "from": "Week 4",
+        "to": "Week 5",
+        "label": "timeline order"
+      },
+      {
+        "from": "Week 5",
+        "to": "Up to 2-3 months",
+        "label": "timeline order"
+      },
+      {
+        "from": "Up to 2-3 months",
+        "to": "Concierge reactivation",
+        "label": "upward arrow at the end of the timeline"
+      },
+      {
+        "from": "Concierge reactivation",
+        "to": "Position your solution",
+        "label": "upward arrow reconnecting to the partner-journey path"
+      }
+    ],
+    "groups": [
+      {
+        "name": "Partner-journey phases",
+        "members": [
+          "All about MAICPP",
+          "Attract new customers",
+          "Customer conversations",
+          "Position your solution"
+        ]
+      },
+      {
+        "name": "Available Concierge Services",
+        "members": [
+          "Solution designation",
+          "Benefits Packages",
+          "Solution assessment",
+          "Digital Marketing Resources",
+          "Skilling for partners",
+          "Marketplace Publishing",
+          "Microsoft AI Cloud Partner Program",
+          "Specialization",
+          "Solution Plays",
+          "Cloud Ascent",
+          "Partner incentives",
+          "Business profile setup",
+          "Profile optimization and referral management",
+          "Partner Technical Consultations"
+        ]
+      },
+      {
+        "name": "Journey timeline milestones",
+        "members": [
+          "Kick off + introduce services",
+          "Week 1",
+          "Week 2",
+          "Week 3",
+          "Week 4",
+          "Week 5",
+          "Up to 2-3 months"
+        ]
+      },
+      {
+        "name": "Journey entry methods",
+        "members": [
+          "Partner Center Activation",
+          "Proactive Invitation"
+        ]
+      }
+    ]
+  }
+}

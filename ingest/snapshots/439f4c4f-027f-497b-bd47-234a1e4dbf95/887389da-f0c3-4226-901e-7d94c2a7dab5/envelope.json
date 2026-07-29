@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:439f4c4f-027f-497b-bd47-234a1e4dbf95",
+  "source_version_id": "source-version:887389da-f0c3-4226-901e-7d94c2a7dab5",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Advertising_Reporting_Hub-7ed9a41c-a333-4914-8515-e26e964ad664.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Advertising_Reporting_Hub-7ed9a41c-a333-4914-8515-e26e964ad664.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Advertising_Reporting_Hub-7ed9a41c-a333-4914-8515-e26e964ad664.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 297148,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:56:09.824Z",
+    "raw_sha256": "4373e17838c507f6cc4f8db9c0454968262c250b825fcd6b842d297c83f1775a"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:56:09.842Z",
+    "markdown_sha256": "2d05edeb035623da501e467fbe0a9ecebd1c5d10cfa23aa6e20707b304ede842",
+    "normalized_text_sha256": "e4008375e8b45826c585a0425e171ab1e786da8e7c6fc63aa6e47b39e0dc638e",
+    "near_duplicate_fingerprint": "simhash64:v1:205d3114830df952",
+    "summary": "Image conversion preserving the Advertiser Reporting Hub title, intake and resource links, five report categories, all visible report names, and layout-based relationship uncertainties.",
+    "warnings": [
+      "The screenshot preserves link labels but does not expose the underlying hyperlink target URLs."
+    ],
+    "uncertainties": [
+      "Category-to-report relationships are inferred from the five-column spatial layout; the screenshot uses lists rather than explicit connectors.",
+      "“(Internal)” appears directly beneath “CAPS Advertiser Impact Reporting” and is interpreted as a qualifier of that report.",
+      "The photographs and small icons appear decorative or categorical, but the source does not define their semantics."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

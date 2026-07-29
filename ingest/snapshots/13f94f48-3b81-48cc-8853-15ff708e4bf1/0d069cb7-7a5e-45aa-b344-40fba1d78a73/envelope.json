@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:13f94f48-3b81-48cc-8853-15ff708e4bf1",
+  "source_version_id": "source-version:0d069cb7-7a5e-45aa-b344-40fba1d78a73",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\Training.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\Training.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Training.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 52972,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:24.958Z",
+    "raw_sha256": "921a770fa43c64ac7c872f417a8789713cf9ca2f899e36b84d4bbda846a3b9d7"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:25.080Z",
+    "markdown_sha256": "921a770fa43c64ac7c872f417a8789713cf9ca2f899e36b84d4bbda846a3b9d7",
+    "normalized_text_sha256": "0efc7bfa68f6f6b4ab8e1998fb15520760f0ee3fe39e04129dc32582d43672b3",
+    "near_duplicate_fingerprint": "simhash64:v1:103770379f5f869d",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"1. Training — Complete Data & Report Documentation\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

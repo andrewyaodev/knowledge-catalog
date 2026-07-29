@@ -1,0 +1,106 @@
+schema_version: "1.0"
+ingest_id: ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add
+generated_at: 2026-07-28T14:17:26.084Z
+requests:
+  - source_id: source:6b6617ed-b41c-485f-a29e-06fc04ff7526
+    source_version_id: source-version:d92d9075-711d-4dd0-8f7b-61ce1c2a2733
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\b73454aa-370c-48ab-aa53-1c55a459a939.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\6b6617ed-b41c-485f-a29e-06fc04ff7526\d92d9075-711d-4dd0-8f7b-61ce1c2a2733\envelope.json
+    requested_format: text/markdown
+  - source_id: source:4eb76c60-f118-4779-9139-bf997efe9027
+    source_version_id: source-version:b93995ca-078d-4d8c-9bc0-7dbf8aa46735
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\db6b81bf-66fd-41e8-96ce-ae1ec9811e18.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\4eb76c60-f118-4779-9139-bf997efe9027\b93995ca-078d-4d8c-9bc0-7dbf8aa46735\envelope.json
+    requested_format: text/markdown
+  - source_id: source:f247354d-1bae-4c17-9690-3b89c005fa16
+    source_version_id: source-version:68bd0dba-6894-42c4-b557-0cbd5f88e828
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\6b623482-3452-43d2-bb46-e8dc735ee666.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\f247354d-1bae-4c17-9690-3b89c005fa16\68bd0dba-6894-42c4-b557-0cbd5f88e828\envelope.json
+    requested_format: text/markdown
+  - source_id: source:4a702fe7-02c3-4815-9e09-7ef17f93cb14
+    source_version_id: source-version:f9154d13-002d-415a-b576-8a6867c94fc8
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\f6f5ab52-82ea-467d-8b25-5af502bef5b4.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\4a702fe7-02c3-4815-9e09-7ef17f93cb14\f9154d13-002d-415a-b576-8a6867c94fc8\envelope.json
+    requested_format: text/markdown
+  - source_id: source:11ff13bd-34e3-4196-baef-fbaa0f8200aa
+    source_version_id: source-version:5a2023fc-0d91-4c6d-8a1d-7a6657539399
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\2e968dc1-047d-4254-9ce6-6894889caaa4.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\11ff13bd-34e3-4196-baef-fbaa0f8200aa\5a2023fc-0d91-4c6d-8a1d-7a6657539399\envelope.json
+    requested_format: text/markdown
+  - source_id: source:4f3e560d-7a94-4bbf-a918-173cbedaa582
+    source_version_id: source-version:f5d82a86-1471-487a-a99a-b27ff01a3dc8
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\b20b6fde-e375-4ff5-a929-3db7201896be.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\4f3e560d-7a94-4bbf-a918-173cbedaa582\f5d82a86-1471-487a-a99a-b27ff01a3dc8\envelope.json
+    requested_format: text/markdown
+  - source_id: source:7b391f45-e3b3-43c1-b02e-549f5e56b5f6
+    source_version_id: source-version:ab26154b-35b5-4bc0-b6dc-3572c16e2c2e
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\e3d34bf5-f8b1-452f-b926-75112f9c9487.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\7b391f45-e3b3-43c1-b02e-549f5e56b5f6\ab26154b-35b5-4bc0-b6dc-3572c16e2c2e\envelope.json
+    requested_format: text/markdown
+  - source_id: source:2c556ba9-a7d1-436f-bbbc-40a9a9cdceec
+    source_version_id: source-version:28c5707e-fc3c-4e82-9019-dad919853379
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\d13f20a0-f5c5-464f-8ad1-fd57715500ee.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\2c556ba9-a7d1-436f-bbbc-40a9a9cdceec\28c5707e-fc3c-4e82-9019-dad919853379\envelope.json
+    requested_format: text/markdown
+  - source_id: source:da38d7a2-13cc-421b-8c47-3fb7984169a8
+    source_version_id: source-version:6af51241-69a5-4868-819f-7bcbdf45b4de
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\826fd82e-30d0-46b7-a2d6-f3a96de8b46a.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\da38d7a2-13cc-421b-8c47-3fb7984169a8\6af51241-69a5-4868-819f-7bcbdf45b4de\envelope.json
+    requested_format: text/markdown
+  - source_id: source:9933c8e8-0627-41d3-b79e-74910652b6cc
+    source_version_id: source-version:f644f92b-d51e-4cb4-b55a-e4f9bce1a3d1
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\f0827ee3-11f1-4b6e-90aa-c0e598dfa317.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\9933c8e8-0627-41d3-b79e-74910652b6cc\f644f92b-d51e-4cb4-b55a-e4f9bce1a3d1\envelope.json
+    requested_format: text/markdown
+  - source_id: source:b5a200a3-e18b-46ec-81b3-d43c81bd68e0
+    source_version_id: source-version:15f22f00-ed7e-4e14-89cb-a54bbc7d115a
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\d979444c-ffb2-4e46-851b-86a776dac9c8.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\b5a200a3-e18b-46ec-81b3-d43c81bd68e0\15f22f00-ed7e-4e14-89cb-a54bbc7d115a\envelope.json
+    requested_format: text/markdown
+  - source_id: source:85ebd735-d18e-488a-ae79-01ebd230d059
+    source_version_id: source-version:5c86224a-ae2d-4009-8b72-282edc376eba
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\bd90b278-9c90-458c-9be1-fe76d1bca7cd.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\85ebd735-d18e-488a-ae79-01ebd230d059\5c86224a-ae2d-4009-8b72-282edc376eba\envelope.json
+    requested_format: text/markdown
+  - source_id: source:70b54524-4a7e-4d88-a37b-ccf7602b0931
+    source_version_id: source-version:047cacef-3d0b-4520-88d3-1838f09cffdc
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\22d30c6e-d4ca-4d08-8022-9edf03cd755e.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\70b54524-4a7e-4d88-a37b-ccf7602b0931\047cacef-3d0b-4520-88d3-1838f09cffdc\envelope.json
+    requested_format: text/markdown
+  - source_id: source:b127f226-e3da-45a2-9295-6d1d7e18cc66
+    source_version_id: source-version:40f097ba-5aaf-42fb-8d02-d6bc7382ee56
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\98a5868a-874c-44ee-8a56-bc1ee484f40f.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\b127f226-e3da-45a2-9295-6d1d7e18cc66\40f097ba-5aaf-42fb-8d02-d6bc7382ee56\envelope.json
+    requested_format: text/markdown
+  - source_id: source:496fcd18-d875-4c37-aa5a-0fe6f14a901d
+    source_version_id: source-version:437f3581-81b5-4078-ac45-b453cbc228c6
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\e59d3aa8-a26b-4c87-882f-148e0a11d927.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\496fcd18-d875-4c37-aa5a-0fe6f14a901d\437f3581-81b5-4078-ac45-b453cbc228c6\envelope.json
+    requested_format: text/markdown
+  - source_id: source:5c38437d-41d8-4e19-9d75-685af78f90c7
+    source_version_id: source-version:9feb4f9c-8677-4ebe-aeae-09256752d27c
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\d1555da2-d6d3-44be-8202-60922f82f9f8.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\5c38437d-41d8-4e19-9d75-685af78f90c7\9feb4f9c-8677-4ebe-aeae-09256752d27c\envelope.json
+    requested_format: text/markdown
+  - source_id: source:41a100f8-cc01-41eb-8ef6-7ddf6e8db05a
+    source_version_id: source-version:576e2de8-0974-42c1-a723-06198d063011
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\cf69b28a-4d73-4c50-9b7f-ea718afe323f.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\41a100f8-cc01-41eb-8ef6-7ddf6e8db05a\576e2de8-0974-42c1-a723-06198d063011\envelope.json
+    requested_format: text/markdown
+  - source_id: source:ccebe77b-2881-413e-bbe8-f8a91f18e78a
+    source_version_id: source-version:8c556dfc-34ac-4b19-ada1-50d1cd37653b
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\1741bf50-7928-42b9-a564-86fa1478e5b3.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\ccebe77b-2881-413e-bbe8-f8a91f18e78a\8c556dfc-34ac-4b19-ada1-50d1cd37653b\envelope.json
+    requested_format: text/markdown
+  - source_id: source:1b4c6fc5-4e3c-45ca-9f65-d0e0b0828c6a
+    source_version_id: source-version:5eeed108-f4eb-46cc-9dff-56a357ac3ec5
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\0c238369-e793-477a-ba55-26be4fd2f075.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\1b4c6fc5-4e3c-45ca-9f65-d0e0b0828c6a\5eeed108-f4eb-46cc-9dff-56a357ac3ec5\envelope.json
+    requested_format: text/markdown
+  - source_id: source:64fe4b55-5d00-4f1c-b17e-912477be9ce1
+    source_version_id: source-version:26b3d104-5db2-4c21-897a-a3fdaa3c1bef
+    staged_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\staging\41bd97f7-ad1e-4f6e-a80f-25fd57133add\f80f2939-8a95-4aea-967b-4f412392d1f9.md
+    envelope_path: C:\Users\v-andrewyao\.copilot\repos\copilot-worktrees\knowledge-catalog\andrewyaodev-ubiquitous-guide\ingest\snapshots\64fe4b55-5d00-4f1c-b17e-912477be9ce1\26b3d104-5db2-4c21-897a-a3fdaa3c1bef\envelope.json
+    requested_format: text/markdown
+reused: []
+failures: []

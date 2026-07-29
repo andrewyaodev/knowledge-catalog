@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:b957ae26-becf-4339-851f-e828b68056e2",
+  "source_version_id": "source-version:6c3fa3ff-47ed-4d0c-bfe5-de94da49b0b2",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\image-4b4bd3b8-9dae-4faa-bf77-af5784eacd44.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\image-4b4bd3b8-9dae-4faa-bf77-af5784eacd44.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "image-4b4bd3b8-9dae-4faa-bf77-af5784eacd44.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 488201,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:57:32.433Z",
+    "raw_sha256": "9482a580f14ffc89a3d8600f94a6864832642bf77242af6a0bf479844a5610ba"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:57:32.454Z",
+    "markdown_sha256": "d68eb3a8d24f276876cc9f33eec8996c8b4911214fef2dc3d803b21086afade9",
+    "normalized_text_sha256": "d1464646a5bc0ce9c943a8f7f6bf11881e89bba7a232887e9d2190cc50f22d73",
+    "near_duplicate_fingerprint": "simhash64:v1:71836c2f0f849f59",
+    "summary": "A concierge journey diagram showing partner sessions, a customized working plan, guided sessions, offboarding, and an invitation to rejoin for new opportunities.",
+    "warnings": [],
+    "uncertainties": [
+      "The main stage sequence is explicit from the connecting arrows. The description of the final curved arrow as a continuing re-engagement loop is inferred from its shape and the Return Invitation wording."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

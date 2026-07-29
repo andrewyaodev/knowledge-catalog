@@ -1,0 +1,378 @@
+{
+  "source_id": "source:18e4b592-2232-4d8f-bdba-b4d30f084cec",
+  "source_version_id": "source-version:c8737867-e95e-47e8-a0b4-f3bc2346bebb",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\18e4b592-2232-4d8f-bdba-b4d30f084cec\\c8737867-e95e-47e8-a0b4-f3bc2346bebb\\converted.md",
+  "summary": "A governed transcription of an advertising customer-journey KPI diagram covering queue handling, lead classification, direct and influenced sales tracks, service measures, business outcomes, and cost.",
+  "warnings": [
+    "Some relationships are conveyed only by unlabeled braces, shared lines, or proximity and are identified as inferred."
+  ],
+  "uncertainties": [
+    "The large unlabeled brace after Sales Prospect and Non Sales Prospect visually introduces the downstream area, but it does not unambiguously show which classification maps to Direct Sales Leads, TQL, or both.",
+    "Several bracket-and-proximity relationships have no arrow labels. Connections described as “inferred” record the apparent layout rather than a stated semantic label.",
+    "The Success Rate and business-value metric boxes are positioned beside the win outcomes without explicit connecting lines, so no specific source-to-metric connection is asserted."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "General",
+      "Conv.",
+      "Cloud AI",
+      "SVA",
+      "CAI",
+      "Deflection Bot",
+      "Bots",
+      "CSDQ",
+      "APL",
+      "CSAI",
+      "Advocates",
+      "CSAT Response Rate",
+      "NPS",
+      "Resolution Rate",
+      "FCR %",
+      "Helped Resolve %",
+      "Impression",
+      "Click Through Rate",
+      "Offered (Queue)",
+      "Service Level",
+      "Abandon Rate (Queue)",
+      "Avg. Wait Time (Sec)",
+      "Handled",
+      "Avg. Handled Time",
+      "Leads",
+      "Abandon Rate (Disposition)",
+      "Lead Creation %",
+      "Sales Prospect CSAT",
+      "Sales Prospect %",
+      "Sales Prospect",
+      "Non Sales Prospect",
+      "Non Sales Prospect %",
+      "Non Sales Prospect CSAT",
+      "Attach Win Rate",
+      "Attach Rate",
+      "Attach SQOs",
+      "Engage to Win",
+      "Single Touch",
+      "%TrialToPaid",
+      "%Activation",
+      "Azure Direct Sales",
+      "Direct Sales Leads",
+      "Direct SQO",
+      "DS Wins",
+      "DS Won Rev.",
+      "TQL",
+      "Feedback",
+      "Feedback Completed %",
+      "Infl. SQO",
+      "Disqualified TQL",
+      "Infl. Wins",
+      "Infl. Won Rev.",
+      "Partner",
+      "Decline % (Partner)",
+      "Open % (Partner)",
+      "SLA (Hrs)",
+      "48hr SLA % (Partner)",
+      "Internal Seller",
+      "Infl. Disqual %",
+      "Open % (Catcher)",
+      "48hr SLA % (Catcher)",
+      "Success Rate (Offered)",
+      "Success Rate (Handled)",
+      "Closed Seats",
+      "AOV",
+      "LTV",
+      "ROI",
+      "Total Cost",
+      "CCO Cost",
+      "Non CCO Cost",
+      "Report Specific Definitions",
+      "Multi touch report",
+      "Inbound Web Form"
+    ],
+    "nodes": [
+      "Impression",
+      "Offered (Queue)",
+      "Handled",
+      "Leads",
+      "Sales Prospect",
+      "Non Sales Prospect",
+      "Direct Sales Leads",
+      "Direct SQO",
+      "DS Wins",
+      "DS Won Rev.",
+      "TQL",
+      "Infl. SQO",
+      "Disqualified TQL",
+      "Infl. Wins",
+      "Infl. Won Rev.",
+      "Attach SQOs",
+      "Engage to Win",
+      "Single Touch",
+      "Azure Direct Sales",
+      "Partner",
+      "Internal Seller",
+      "Total Cost",
+      "CCO Cost",
+      "Non CCO Cost"
+    ],
+    "connections": [
+      {
+        "from": "Impression",
+        "to": "Offered (Queue)",
+        "label": null
+      },
+      {
+        "from": "Offered (Queue)",
+        "to": "Handled",
+        "label": null
+      },
+      {
+        "from": "Handled",
+        "to": "Leads",
+        "label": null
+      },
+      {
+        "from": "Direct Sales Leads",
+        "to": "Direct SQO",
+        "label": null
+      },
+      {
+        "from": "Direct SQO",
+        "to": "DS Wins",
+        "label": "unlabeled arrow into the direct-sales outcome pair"
+      },
+      {
+        "from": "Direct SQO",
+        "to": "DS Won Rev.",
+        "label": "unlabeled arrow into the direct-sales outcome pair"
+      },
+      {
+        "from": "TQL",
+        "to": "Infl. SQO",
+        "label": null
+      },
+      {
+        "from": "TQL",
+        "to": "Disqualified TQL",
+        "label": "unlabeled downward branch"
+      },
+      {
+        "from": "Infl. SQO",
+        "to": "Infl. Wins",
+        "label": "unlabeled arrow into the influenced outcome pair"
+      },
+      {
+        "from": "Infl. SQO",
+        "to": "Infl. Won Rev.",
+        "label": "unlabeled arrow into the influenced outcome pair"
+      },
+      {
+        "from": "TQL",
+        "to": "Partner",
+        "label": "assignment branch inferred from the shared bracket"
+      },
+      {
+        "from": "TQL",
+        "to": "Internal Seller",
+        "label": "assignment branch inferred from the shared bracket"
+      },
+      {
+        "from": "Attach SQOs",
+        "to": "Direct SQO",
+        "label": "contribution inferred from the shared bracket"
+      },
+      {
+        "from": "Engage to Win",
+        "to": "Direct SQO",
+        "label": "contribution inferred from the shared bracket"
+      },
+      {
+        "from": "Single Touch",
+        "to": "Direct SQO",
+        "label": "contribution inferred from the shared bracket"
+      },
+      {
+        "from": "Azure Direct Sales",
+        "to": "Direct SQO",
+        "label": "contribution inferred from the shared bracket"
+      },
+      {
+        "from": "Total Cost",
+        "to": "CCO Cost",
+        "label": "unlabeled branch"
+      },
+      {
+        "from": "Total Cost",
+        "to": "Non CCO Cost",
+        "label": "unlabeled branch"
+      }
+    ],
+    "groups": [
+      {
+        "name": "Bots",
+        "members": [
+          "Cloud AI",
+          "SVA",
+          "CAI",
+          "Deflection Bot"
+        ]
+      },
+      {
+        "name": "Advocates",
+        "members": [
+          "CSDQ",
+          "APL",
+          "CSAI"
+        ]
+      },
+      {
+        "name": "CSAI measures",
+        "members": [
+          "CSAT Response Rate",
+          "NPS",
+          "Resolution Rate",
+          "FCR %",
+          "Helped Resolve %"
+        ]
+      },
+      {
+        "name": "Impression measures",
+        "members": [
+          "Click Through Rate"
+        ]
+      },
+      {
+        "name": "Queue measures",
+        "members": [
+          "Service Level",
+          "Abandon Rate (Queue)",
+          "Avg. Wait Time (Sec)"
+        ]
+      },
+      {
+        "name": "Handling measures",
+        "members": [
+          "Avg. Handled Time"
+        ]
+      },
+      {
+        "name": "Lead measures",
+        "members": [
+          "Abandon Rate (Disposition)",
+          "Lead Creation %"
+        ]
+      },
+      {
+        "name": "Prospect classification",
+        "members": [
+          "Sales Prospect",
+          "Non Sales Prospect"
+        ]
+      },
+      {
+        "name": "Sales Prospect measures",
+        "members": [
+          "Sales Prospect CSAT",
+          "Sales Prospect %"
+        ]
+      },
+      {
+        "name": "Non Sales Prospect measures",
+        "members": [
+          "Non Sales Prospect %",
+          "Non Sales Prospect CSAT"
+        ]
+      },
+      {
+        "name": "Attach SQO measures",
+        "members": [
+          "Attach Win Rate",
+          "Attach Rate"
+        ]
+      },
+      {
+        "name": "Azure Direct Sales measures",
+        "members": [
+          "%TrialToPaid",
+          "%Activation"
+        ]
+      },
+      {
+        "name": "Direct sales outcomes",
+        "members": [
+          "DS Wins",
+          "DS Won Rev."
+        ]
+      },
+      {
+        "name": "TQL measures",
+        "members": [
+          "Feedback",
+          "Feedback Completed %"
+        ]
+      },
+      {
+        "name": "Influenced outcomes",
+        "members": [
+          "Infl. Wins",
+          "Infl. Won Rev."
+        ]
+      },
+      {
+        "name": "Partner measures",
+        "members": [
+          "Decline % (Partner)",
+          "Open % (Partner)",
+          "SLA (Hrs)",
+          "48hr SLA % (Partner)"
+        ]
+      },
+      {
+        "name": "Internal Seller measures",
+        "members": [
+          "Infl. Disqual %",
+          "Open % (Catcher)",
+          "SLA (Hrs)",
+          "48hr SLA % (Catcher)"
+        ]
+      },
+      {
+        "name": "Success measures",
+        "members": [
+          "Success Rate (Offered)",
+          "Success Rate (Handled)"
+        ]
+      },
+      {
+        "name": "Business-value measures",
+        "members": [
+          "Closed Seats",
+          "AOV",
+          "LTV",
+          "ROI"
+        ]
+      },
+      {
+        "name": "Cost breakdown",
+        "members": [
+          "CCO Cost",
+          "Non CCO Cost"
+        ]
+      },
+      {
+        "name": "Report Specific Definitions",
+        "members": [
+          "Multi touch report",
+          "Inbound Web Form"
+        ]
+      },
+      {
+        "name": "Mode selector",
+        "members": [
+          "General",
+          "Conv."
+        ]
+      }
+    ]
+  }
+}

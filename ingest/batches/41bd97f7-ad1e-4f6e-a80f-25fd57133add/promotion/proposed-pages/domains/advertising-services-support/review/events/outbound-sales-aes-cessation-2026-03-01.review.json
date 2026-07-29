@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "domain_id": "advertising-services-support",
+  "section": "events",
+  "knowledge_id": "advertising-services-support:outbound-sales-aes-cessation-2026-03-01",
+  "source_reference_knowledge_ids": [
+    "source:da38d7a2-13cc-421b-8c47-3fb7984169a8",
+    "source:8ca6ec7c-f2d0-49bf-ac4e-5bf63eca3761",
+    "source:f6824a02-4588-47e9-b2b0-72552682232f"
+  ],
+  "source_version_ids": [
+    "source-version:6af51241-69a5-4868-819f-7bcbdf45b4de",
+    "source-version:0f98e42b-4c6f-4520-9515-a84baf660b48",
+    "source-version:f6b788b6-3f69-4a14-aaad-9e83195cdfd5"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "Sources differ on whether cessation covers all outbound sales, proactive support, AES, or all three globally.",
+    "The date is stated, but operational completion, exceptions, and current status are not independently verified."
+  ],
+  "owner": "Joseph Kane",
+  "reviewer_group": [
+    "Alice Dang",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:42:49.774Z"
+}

@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:c35eb4bd-d8be-4db7-948a-402bc28f1de1",
+  "source_version_id": "source-version:1bf57241-4bdb-4012-b8b4-c8616f51a5c1",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Customer_Journey_Ads.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Customer_Journey_Ads.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Customer_Journey_Ads.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 26938,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:56:13.014Z",
+    "raw_sha256": "1a0f686eaf827f6c6dfcd4d35049a29f2af1bd159796a5e8fa43be6b8f2af0f1"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:56:13.029Z",
+    "markdown_sha256": "08ba19e64bf65aee19e4ad766c5ec41008a51f48c27b2a0fc44e134f929ec438",
+    "normalized_text_sha256": "bd18dbc40414ca773e90fbf761ac90436ded2204241672fada8f38662c670d30",
+    "near_duplicate_fingerprint": "simhash64:v1:b084471b8afadfbd",
+    "summary": "A governed transcription of a simplified customer-support journey from initial need through digital or expert entry channels, Tier 1 and Tier 2 advocates, engineering support, and survey.",
+    "warnings": [
+      "All connections are unlabeled and therefore record visible sequence or branching only."
+    ],
+    "uncertainties": [
+      "The arrows are unlabeled, so the diagram shows sequence and convergence but does not state conditions, ownership, or whether every step is mandatory.",
+      "“etc” is visible in the online-destinations node; no additional destinations are named."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

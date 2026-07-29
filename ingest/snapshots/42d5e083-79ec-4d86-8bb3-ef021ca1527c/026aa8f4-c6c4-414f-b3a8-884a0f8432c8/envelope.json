@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:42d5e083-79ec-4d86-8bb3-ef021ca1527c",
+  "source_version_id": "source-version:026aa8f4-c6c4-414f-b3a8-884a0f8432c8",
+  "ingest_id": "ingest:f0535f91-9fe0-47f9-bcdf-59b9e8928a16",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\MAST Organizations-bd8f742b-9893-4e7b-af40-7c449c147b17.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\MAST Organizations-bd8f742b-9893-4e7b-af40-7c449c147b17.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "MAST Organizations-bd8f742b-9893-4e7b-af40-7c449c147b17.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 34921,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:57:42.224Z",
+    "raw_sha256": "762a76b387d8f142543a0cef15648f5c8dcd9cf12b139e2603c43a0f3a43af81"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:57:42.239Z",
+    "markdown_sha256": "2e25e07dbe88a4d2ccde42159ba3012a2bf830743202c5a7729993a7def77f08",
+    "normalized_text_sha256": "e3bcc114d38649965116360eaf84d927e0802d2f529f3daeeca84f2cf2ec79e1",
+    "near_duplicate_fingerprint": "simhash64:v1:b6b60009aee18749",
+    "summary": "A top-to-bottom organizational diagram defining the responsibilities of CE&S, CSS, MSS, PACE, and MAST, culminating in Microsoft Advertising support.",
+    "warnings": [],
+    "uncertainties": [
+      "The boxes and arrows clearly establish the displayed sequence, but the image does not name the formal relationship type between each adjacent organization; describing it as organizational flow is based on the diagram structure."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

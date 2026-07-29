@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:f6824a02-4588-47e9-b2b0-72552682232f",
+  "source_version_id": "source-version:f6b788b6-3f69-4a14-aaad-9e83195cdfd5",
+  "ingest_id": "ingest:f0535f91-9fe0-47f9-bcdf-59b9e8928a16",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Support_services_Ads.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Support_services_Ads.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Support_services_Ads.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 110025,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:57:49.276Z",
+    "raw_sha256": "0aaf47ffad09e0de951dcee5f7223976973c5b50d28ae0b36e28a365613a73a9"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:57:49.309Z",
+    "markdown_sha256": "b290a9f97edb9f696613e4e18533a152efa95735aac2136df41599a3c3366051",
+    "normalized_text_sha256": "05ba27d66262285432ab88e9f43f61f90468174b99cf823202560132e072e55d",
+    "near_duplicate_fingerprint": "simhash64:v1:20974303af438f9d",
+    "summary": "An advertising-support model covering digital self-service, proactive and reactive advocate engagement, customer contact channels, Tier 1 services, ASTS, Tier 2, and engineering escalation.",
+    "warnings": [],
+    "uncertainties": [
+      "“In Product – Incident Rate” is preserved verbatim because that is the visible label; its intended business meaning is not explained.",
+      "The image places ASTS above “2nd Advocate (Tier 2)” without an explicit arrow or transfer label between them, so that connection is inferred from the vertical escalation layout.",
+      "The visible ASTS description includes the punctuation “involved.).”; it is transcribed as shown rather than silently corrected."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

@@ -1,0 +1,11 @@
+id: consumer-presales
+title: Consumer Presales
+owner: Jack Constant
+reviewers:
+  - Jake Le
+  - Andrew Yao
+review_interval_days: 180
+summary: Business knowledge for assisted consumer sales, POBO and fortification, interaction handling, escalation, and the metrics used to interpret Consumer Presales performance.
+synonyms:
+  - Consumer Pre-Sales
+  - LSS Presales

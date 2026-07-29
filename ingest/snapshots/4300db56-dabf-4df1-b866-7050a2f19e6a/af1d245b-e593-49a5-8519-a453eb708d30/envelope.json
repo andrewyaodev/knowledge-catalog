@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:4300db56-dabf-4df1-b866-7050a2f19e6a",
+  "source_version_id": "source-version:af1d245b-e593-49a5-8519-a453eb708d30",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\Collaborations.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\Collaborations.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Collaborations.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 60347,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:19:24.715Z",
+    "raw_sha256": "88c94a0eee49b7803e35b23c9ffc478bd1b014415e4e16f9f456f3b27db60bdf"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:19:24.836Z",
+    "markdown_sha256": "88c94a0eee49b7803e35b23c9ffc478bd1b014415e4e16f9f456f3b27db60bdf",
+    "normalized_text_sha256": "b2f748fe328cc85c4e84d96aa021befe778d2bdec70c280063c175d2f8457da6",
+    "near_duplicate_fingerprint": "simhash64:v1:3a12205b6f1794f9",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"1. Collaborations — Complete Data & Report Documentation\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

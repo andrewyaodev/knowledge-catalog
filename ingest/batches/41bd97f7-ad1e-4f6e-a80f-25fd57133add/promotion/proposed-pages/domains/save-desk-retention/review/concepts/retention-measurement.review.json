@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "domain_id": "save-desk-retention",
+  "section": "concepts",
+  "knowledge_id": "save-desk-retention:retention-measurement",
+  "source_reference_knowledge_ids": [
+    "source:6b6617ed-b41c-485f-a29e-06fc04ff7526",
+    "source:4f3e560d-7a94-4bbf-a918-173cbedaa582"
+  ],
+  "source_version_ids": [
+    "source-version:d92d9075-711d-4dd0-8f7b-61ce1c2a2733",
+    "source-version:f5d82a86-1471-487a-a99a-b27ff01a3dc8"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The governed scope is unresolved because one source is commercial-only while another covers Consumer and Commercial populations.",
+    "The evidence varies on whether Stick is assessed after 30, 60, or 90 days, or by a segment-specific window.",
+    "Approved Consumer and Commercial formulas and population filters for Save Rate, Stick Rate, and Closed Volume are not established by the classification.",
+    "Some source values and report states are point-in-time and are not promoted as current targets or commitments."
+  ],
+  "owner": "Joseph Kane",
+  "reviewer_group": [
+    "Jordan Le",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:45:01.497Z"
+}

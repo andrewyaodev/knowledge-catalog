@@ -1,0 +1,80 @@
+{
+  "source_id": "source:fa5f00e0-7e56-434a-9aa7-18729708ec26",
+  "source_version_id": "source-version:d15cf52b-8bd4-44bd-b626-f99e5e7a6a58",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\fa5f00e0-7e56-434a-9aa7-18729708ec26\\d15cf52b-8bd4-44bd-b626-f99e5e7a6a58\\converted.md",
+  "summary": "A Microsoft Partner web page promoting Partner Concierge through dedicated consultations, activation and learn-more actions, and a personalized-partnership growth message.",
+  "warnings": [],
+  "uncertainties": [
+    "No visible text is unreadable. The photograph does not establish what application or activity is on the device, so none is asserted."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "Microsoft",
+      "Partner",
+      "Partnership",
+      "Explore",
+      "Connect",
+      "Blogs & stories",
+      "Skilling",
+      "Support & Advisory",
+      "Find a partner",
+      "Partner Center",
+      "Search",
+      "Sign in",
+      "Get personalized guidance with Partner Concierge",
+      "Microsoft AI Cloud Partner Program Concierge puts experts behind your priorities. Unlock new revenue opportunities through one-on-one consultations with dedicated specialists.",
+      "Activate Partner Concierge",
+      "Learn more",
+      "Grow faster through the power of personalized partnership",
+      "Use Partner Concierge to attract more customers, streamline referrals, and scale your business with benefits, incentives, and offers."
+    ],
+    "nodes": [
+      "Microsoft Partner header — product branding, primary navigation, Partner Center, Search, and Sign in.",
+      "Partner Concierge hero — headline and description of one-on-one consultations with dedicated specialists.",
+      "Activate Partner Concierge — primary hero action.",
+      "Learn more — secondary hero action.",
+      "Hero photograph — a person seated at a table and using a tablet or small computer.",
+      "Personalized partnership section — growth message describing customer attraction, streamlined referrals, scaling, benefits, incentives, and offers."
+    ],
+    "connections": [],
+    "groups": [
+      {
+        "name": "Primary navigation",
+        "members": [
+          "Partnership",
+          "Explore",
+          "Connect",
+          "Blogs & stories",
+          "Skilling",
+          "Support & Advisory",
+          "Find a partner"
+        ]
+      },
+      {
+        "name": "Account and utility navigation",
+        "members": [
+          "Partner Center",
+          "Search",
+          "Sign in"
+        ]
+      },
+      {
+        "name": "Partner Concierge hero actions",
+        "members": [
+          "Activate Partner Concierge",
+          "Learn more"
+        ]
+      },
+      {
+        "name": "Page content sections",
+        "members": [
+          "Partner Concierge hero",
+          "Hero photograph",
+          "Personalized partnership section"
+        ]
+      }
+    ]
+  }
+}

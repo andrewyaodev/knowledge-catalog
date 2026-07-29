@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "modern-life-consumer-insights",
+  "section": "rules",
+  "knowledge_id": "modern-life-consumer-insights:reporting-reliability",
+  "source_reference_knowledge_ids": [
+    "source:14529165-7461-4a42-95c5-77453664f4d7"
+  ],
+  "source_version_ids": [
+    "source-version:7a65c5b8-99d7-417b-8c82-1386d4bca66a"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The 24-hour statement is not confirmed as a current governed SLA.",
+    "The evidence does not define how freshness and taxonomy conformance are measured or what starts and stops the availability clock."
+  ],
+  "owner": "Eddy Atinda",
+  "reviewer_group": [
+    "Alivin Duan",
+    "Josef K KHOI"
+  ],
+  "proposed_at": "2026-07-28T15:43:09.239Z"
+}

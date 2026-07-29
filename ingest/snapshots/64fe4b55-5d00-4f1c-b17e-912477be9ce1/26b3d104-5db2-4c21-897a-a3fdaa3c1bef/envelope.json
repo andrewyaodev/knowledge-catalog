@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:64fe4b55-5d00-4f1c-b17e-912477be9ce1",
+  "source_version_id": "source-version:26b3d104-5db2-4c21-897a-a3fdaa3c1bef",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Dev-&-Learning\\Business-Overview-&-Reporting-Scope.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Dev-&-Learning\\Business-Overview-&-Reporting-Scope.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Business-Overview-&-Reporting-Scope.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 9521,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:21.041Z",
+    "raw_sha256": "41654e38b30cdde310075a26464298f567d6ecb787fbf9be27138410e869a456"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:21.086Z",
+    "markdown_sha256": "6410934201083ad8e46abdfc6770ed292b7a9e99f1c144368d6a9560f66f6936",
+    "normalized_text_sha256": "b8c6063d81e12d5fd91d8d3679f2727478794b48731dc2a90cdb6183a223b012",
+    "near_duplicate_fingerprint": "simhash64:v1:885036a0da3dff3c",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Business-Overview-&-Reporting-Scope\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

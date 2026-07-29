@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:4a702fe7-02c3-4815-9e09-7ef17f93cb14",
+  "source_version_id": "source-version:f9154d13-002d-415a-b576-8a6867c94fc8",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DACL\\Consumer-Presales-Advocate-Performance-Level.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DACL\\Consumer-Presales-Advocate-Performance-Level.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Consumer-Presales-Advocate-Performance-Level.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 6854,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:36.405Z",
+    "raw_sha256": "a71baa157f74c79091fb646b4e187a270010d210aaca0cdfe5625dbf8f2bfa50"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:36.432Z",
+    "markdown_sha256": "022731d8f468d043dc4fddd5eccfaedfb6d4ac466c1cecac3ca7469f0edb2d95",
+    "normalized_text_sha256": "0e345806b55f5d04cdf72e85da34b1fba2f3519ebfcfda527fb5ec157413e771",
+    "near_duplicate_fingerprint": "simhash64:v1:2a45b259af74878d",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Consumer-Presales-Advocate-Performance-Level\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

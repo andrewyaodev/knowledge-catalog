@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "modern-work-support-operations",
+  "section": "concepts",
+  "knowledge_id": "modern-work-support-operations:agent-assist-adoption-impact",
+  "source_reference_knowledge_ids": [
+    "source:4fcf1c58-aeb6-4a78-ae15-98b58fb77d12",
+    "source:99ea2402-efc3-438f-a41d-a5c00d1d2890"
+  ],
+  "source_version_ids": [
+    "source-version:7dfb0d21-dfcc-4bb1-b3e7-567423679d0c",
+    "source-version:64fe1d53-54c7-415f-bb9e-1bf8547357a5"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "Usage-cohort comparisons support association, not causal attribution.",
+    "FoF conversation types depend on queue-transition logic and hardcoded lookback windows requiring business validation.",
+    "Agent-level AI analysis requires privacy and minimum-population controls that are not defined."
+  ],
+  "owner": "Sanatan Sanadhya",
+  "reviewer_group": [
+    "Kaylin Ly",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:43:11.256Z"
+}

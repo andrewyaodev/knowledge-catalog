@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:b5a200a3-e18b-46ec-81b3-d43c81bd68e0",
+  "source_version_id": "source-version:15f22f00-ed7e-4e14-89cb-a54bbc7d115a",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DCommercial.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DCommercial.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "PACE%2DCommercial.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 3,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:57.925Z",
+    "raw_sha256": "03626549a59abf648ee59163b3b8acbf66c36513cb1e76d6e277bc044c926e30"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:57.948Z",
+    "markdown_sha256": "e68ac69097cb24df2a75d26300c776520855b2665d2349974c4c2802533eac26",
+    "normalized_text_sha256": "d4a6a26b3b634c7886ff4749e70137f7c84d4aeadd07f4370c4144e01f1e9954",
+    "near_duplicate_fingerprint": "simhash64:v1:51ba69e4b8b987e3",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"PACE-Commercial\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

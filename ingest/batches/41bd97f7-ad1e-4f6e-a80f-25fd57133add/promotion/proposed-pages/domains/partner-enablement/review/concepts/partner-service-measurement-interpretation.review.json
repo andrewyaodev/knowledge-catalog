@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "domain_id": "partner-enablement",
+  "section": "concepts",
+  "knowledge_id": "partner-enablement:partner-service-measurement-interpretation",
+  "source_reference_knowledge_ids": [
+    "source:41a100f8-cc01-41eb-8ef6-7ddf6e8db05a",
+    "source:cc24aeb6-222f-424f-aab8-20ca76de4034",
+    "source:496fcd18-d875-4c37-aa5a-0fe6f14a901d"
+  ],
+  "source_version_ids": [
+    "source-version:576e2de8-0974-42c1-a723-06198d063011",
+    "source-version:ed38536e-bfa0-4887-93ec-4c37773e7428",
+    "source-version:437f3581-81b5-4078-ac45-b453cbc228c6"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "Current Concierge and TP&D eligibility, benefit, advisory-hour, SLA, and access rules are time-sensitive and lack a confirmed effective date in the converted evidence.",
+    "The evidence does not establish authoritative formulas for similarly named KPIs across reports."
+  ],
+  "owner": "Vivian Luo",
+  "reviewer_group": [
+    "Vincent Hao",
+    "Sunny Tran"
+  ],
+  "proposed_at": "2026-07-28T15:43:30.040Z"
+}

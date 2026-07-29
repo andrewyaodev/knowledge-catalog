@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:3a0fc13a-0854-40a9-9e23-40fe3fab7707",
+  "source_version_id": "source-version:9f369f34-7545-4b48-b6bb-ef151ab0eb22",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Dev-&-Learning\\Data-&-Logic.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Dev-&-Learning\\Data-&-Logic.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Data-&-Logic.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 2040,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:23.458Z",
+    "raw_sha256": "25f46c47ef14ecad3846a12b7c4e232fecc9b918a234913c603b67a1558844c4"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:23.473Z",
+    "markdown_sha256": "567d48e7f2c9721ada225a8ef30ef7fe2e3acb25f13bdf0ec5de5d2df361615e",
+    "normalized_text_sha256": "b313febfaad6eb8c41a92acbb0c210d4eb9e6d180061e2d9af55c4c6589a0cae",
+    "near_duplicate_fingerprint": "simhash64:v1:2a776159ef5f879f",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Data-&-Logic\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

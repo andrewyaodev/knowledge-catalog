@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:da38d7a2-13cc-421b-8c47-3fb7984169a8",
+  "source_version_id": "source-version:6af51241-69a5-4868-819f-7bcbdf45b4de",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DAdvertising\\Complete-Guide.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DAdvertising\\Complete-Guide.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Complete-Guide.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 21126,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:47.834Z",
+    "raw_sha256": "a65a00ef64325fc4e1105f4fcae5f876be44ea61b93a1c2ab29076e2d42fe13c"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:48.003Z",
+    "markdown_sha256": "a65a00ef64325fc4e1105f4fcae5f876be44ea61b93a1c2ab29076e2d42fe13c",
+    "normalized_text_sha256": "d8c25b8c03bfce16e18d74d35eff3a7fdde525f3f568e0cbf6c7b472eafd9863",
+    "near_duplicate_fingerprint": "simhash64:v1:30d61117cbc4c71f",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"I. Advertising LOB Overview\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

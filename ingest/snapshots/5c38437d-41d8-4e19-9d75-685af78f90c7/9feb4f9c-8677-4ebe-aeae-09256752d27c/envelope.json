@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:5c38437d-41d8-4e19-9d75-685af78f90c7",
+  "source_version_id": "source-version:9feb4f9c-8677-4ebe-aeae-09256752d27c",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Concierge\\Data-sources.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Concierge\\Data-sources.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Data-sources.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 8202,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:10.607Z",
+    "raw_sha256": "785b4a02e9824d2f56e572a84685ab1bf887a3143f50f00522f9fbc956e2277b"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:10.644Z",
+    "markdown_sha256": "785b4a02e9824d2f56e572a84685ab1bf887a3143f50f00522f9fbc956e2277b",
+    "normalized_text_sha256": "0c2fd66fd0ead5ef8c45b1972331bb29529134b0eb36494690331993c973bf71",
+    "near_duplicate_fingerprint": "simhash64:v1:2937213fc966c78d",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"1. Fact Tables (13)\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

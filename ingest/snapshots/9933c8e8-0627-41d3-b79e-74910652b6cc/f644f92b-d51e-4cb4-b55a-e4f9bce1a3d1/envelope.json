@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:9933c8e8-0627-41d3-b79e-74910652b6cc",
+  "source_version_id": "source-version:f644f92b-d51e-4cb4-b55a-e4f9bce1a3d1",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DAdvertising\\LOB-at-a-glance.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DAdvertising\\LOB-at-a-glance.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "LOB-at-a-glance.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 9342,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:53.990Z",
+    "raw_sha256": "673d657458f2bc11f97454113267bd96f561f742248f8bdabf70e0e61b266431"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:54.039Z",
+    "markdown_sha256": "673d657458f2bc11f97454113267bd96f561f742248f8bdabf70e0e61b266431",
+    "normalized_text_sha256": "48d907a0dc775f15257e55bac7439b6e5794ff9113c356cdb753880d6004551e",
+    "near_duplicate_fingerprint": "simhash64:v1:20070117a7e4cf1f",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"1. What This LOB Does and Its Business Purpose 👉 [Full detail]\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

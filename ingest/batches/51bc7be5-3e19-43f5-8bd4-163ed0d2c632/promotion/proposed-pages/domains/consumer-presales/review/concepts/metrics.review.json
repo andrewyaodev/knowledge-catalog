@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:51bc7be5-3e19-43f5-8bd4-163ed0d2c632",
+  "domain_id": "consumer-presales",
+  "section": "concepts",
+  "knowledge_id": "consumer-presales:metrics",
+  "source_reference_knowledge_ids": [
+    "source:f9db7c98-8d32-4436-b61c-20f664b8a1de",
+    "source:fb7070b6-e447-4d46-8871-4611ed5cf837"
+  ],
+  "source_version_ids": [
+    "source-version:a977004e-afda-4f8e-a007-76277124407d",
+    "source-version:af292188-6178-4592-8d4f-e25564b553b6"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [
+    "The source-declared conversion formulas use Created Cases or Sales Prospect as the numerator and Total Orders as the denominator; their intended direction should be confirmed before implementation."
+  ],
+  "uncertainties": [
+    "The source does not define SVA, CAI, APL, or CSDQ.",
+    "The heatmap does not label the semantic meaning of its dashed Online Assisted Sales relationship."
+  ],
+  "owner": "Jack Constant",
+  "reviewer_group": [
+    "Jake Le",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T11:12:20.892Z"
+}

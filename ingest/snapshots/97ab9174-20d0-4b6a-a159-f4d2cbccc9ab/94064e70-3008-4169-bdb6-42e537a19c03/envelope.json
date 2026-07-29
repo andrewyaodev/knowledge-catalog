@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:97ab9174-20d0-4b6a-a159-f4d2cbccc9ab",
+  "source_version_id": "source-version:94064e70-3008-4169-bdb6-42e537a19c03",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\Quality.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\LSS%2DModern-Work\\Quality.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Quality.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 41334,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:23.100Z",
+    "raw_sha256": "d56a0edf1b82b56574a9ddda604018b7fae2658bba486dffcf117c017e90adcf"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:23.179Z",
+    "markdown_sha256": "d56a0edf1b82b56574a9ddda604018b7fae2658bba486dffcf117c017e90adcf",
+    "normalized_text_sha256": "41308c3f7c7ec7de7b4316b204d0c52d500eb04e7825460c9cd0fb519059c282",
+    "near_duplicate_fingerprint": "simhash64:v1:2e3760576f1e8489",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"1. Quality Dashboard — Knowledge Base\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

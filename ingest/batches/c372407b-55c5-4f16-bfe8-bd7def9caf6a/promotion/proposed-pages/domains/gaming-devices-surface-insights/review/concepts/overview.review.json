@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "gaming-devices-surface-insights",
+  "section": "concepts",
+  "knowledge_id": "gaming-devices-surface-insights:overview",
+  "source_reference_knowledge_ids": [
+    "source:a602bffe-15f9-424a-9774-04f1a62daf3b"
+  ],
+  "source_version_ids": [
+    "source-version:8a6d367b-d451-4396-ae41-2166e8e2aa2c"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "LSS is expanded inconsistently across the corpus and is not expanded here.",
+    "The evidence includes commercial Surface experience even though its source path is under Consumer Postsales; folder placement is not treated as a domain boundary."
+  ],
+  "owner": "Eddy Atinda",
+  "reviewer_group": [
+    "Alivin Duan",
+    "Josef K KHOI"
+  ],
+  "proposed_at": "2026-07-28T15:43:01.282Z"
+}

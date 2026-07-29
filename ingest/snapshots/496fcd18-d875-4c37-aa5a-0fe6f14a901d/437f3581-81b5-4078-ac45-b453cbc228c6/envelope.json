@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:496fcd18-d875-4c37-aa5a-0fe6f14a901d",
+  "source_version_id": "source-version:437f3581-81b5-4078-ac45-b453cbc228c6",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Concierge\\Common-questions.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\Concierge\\Common-questions.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Common-questions.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 3449,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:08.411Z",
+    "raw_sha256": "d1624ac9b542b0af355e546b1cebb78d8a74f5388b64c43b340d340d40a1871d"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:08.442Z",
+    "markdown_sha256": "d1624ac9b542b0af355e546b1cebb78d8a74f5388b64c43b340d340d40a1871d",
+    "normalized_text_sha256": "757f6b1e8ffbe46594f3b540ef3b998e1555e4fdc432c2969e7475d50276998c",
+    "near_duplicate_fingerprint": "simhash64:v1:b7575539df1d8e98",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"📘 FAQ / Common Questions – Partner Program Concierge❓\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

@@ -1,0 +1,285 @@
+{
+  "source_id": "source:51926986-27a0-4cf9-b60d-2da772c63278",
+  "source_version_id": "source-version:6e410f4e-bcaa-497f-9384-16ec7d07e7b2",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\51926986-27a0-4cf9-b60d-2da772c63278\\6e410f4e-bcaa-497f-9384-16ec7d07e7b2\\converted.md",
+  "summary": "A Reporting View entity diagram grouping nine dimensions, four special fact entities, and three mapping entities, with dense fact-to-dimension links and three mapping links.",
+  "warnings": [],
+  "uncertainties": [
+    "The center-to-left relationship lines cross densely. The connections above record the apparent all-to-all pattern between the four special fact entities and nine dimensions; individual crossed paths are less visually certain than the three isolated mapping-entity connections.",
+    "The arrows document the direction of the arrowheads as drawn; the image does not define relationship cardinality or database join semantics."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "Reporting View",
+      "Dimenssion Entity",
+      "Mapping Entity",
+      "Special Fact Entity",
+      "DimRootCause",
+      "DimSAP",
+      "DimSAP_Current",
+      "DimSAP_Initial",
+      "DimLanguage",
+      "DimGeography",
+      "DimQueue",
+      "DimTime",
+      "DimCommonFilter",
+      "FactServiceRequest",
+      "FactSurvey",
+      "FactTask",
+      "FactOpenBacklog",
+      "MapTransferredSR",
+      "MapICMBLink",
+      "MapVendorPermission"
+    ],
+    "nodes": [
+      "DimRootCause — dimension entity.",
+      "DimSAP — dimension entity.",
+      "DimSAP_Current — dimension entity.",
+      "DimSAP_Initial — dimension entity.",
+      "DimLanguage — dimension entity.",
+      "DimGeography — dimension entity.",
+      "DimQueue — dimension entity.",
+      "DimTime — dimension entity.",
+      "DimCommonFilter — dimension entity.",
+      "FactServiceRequest — special fact entity.",
+      "FactSurvey — special fact entity.",
+      "FactTask — special fact entity.",
+      "FactOpenBacklog — special fact entity.",
+      "MapTransferredSR — mapping entity.",
+      "MapICMBLink — mapping entity.",
+      "MapVendorPermission — mapping entity."
+    ],
+    "connections": [
+      {
+        "from": "FactServiceRequest",
+        "to": "DimRootCause",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactServiceRequest",
+        "to": "DimSAP",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactServiceRequest",
+        "to": "DimSAP_Current",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactServiceRequest",
+        "to": "DimSAP_Initial",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactServiceRequest",
+        "to": "DimLanguage",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactServiceRequest",
+        "to": "DimGeography",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactServiceRequest",
+        "to": "DimQueue",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactServiceRequest",
+        "to": "DimTime",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactServiceRequest",
+        "to": "DimCommonFilter",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactSurvey",
+        "to": "DimRootCause",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactSurvey",
+        "to": "DimSAP",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactSurvey",
+        "to": "DimSAP_Current",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactSurvey",
+        "to": "DimSAP_Initial",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactSurvey",
+        "to": "DimLanguage",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactSurvey",
+        "to": "DimGeography",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactSurvey",
+        "to": "DimQueue",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactSurvey",
+        "to": "DimTime",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactSurvey",
+        "to": "DimCommonFilter",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactTask",
+        "to": "DimRootCause",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactTask",
+        "to": "DimSAP",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactTask",
+        "to": "DimSAP_Current",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactTask",
+        "to": "DimSAP_Initial",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactTask",
+        "to": "DimLanguage",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactTask",
+        "to": "DimGeography",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactTask",
+        "to": "DimQueue",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactTask",
+        "to": "DimTime",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactTask",
+        "to": "DimCommonFilter",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactOpenBacklog",
+        "to": "DimRootCause",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactOpenBacklog",
+        "to": "DimSAP",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactOpenBacklog",
+        "to": "DimSAP_Current",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactOpenBacklog",
+        "to": "DimSAP_Initial",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactOpenBacklog",
+        "to": "DimLanguage",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactOpenBacklog",
+        "to": "DimGeography",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactOpenBacklog",
+        "to": "DimQueue",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactOpenBacklog",
+        "to": "DimTime",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactOpenBacklog",
+        "to": "DimCommonFilter",
+        "label": "arrow shown toward the dimension entity"
+      },
+      {
+        "from": "FactServiceRequest",
+        "to": "MapTransferredSR",
+        "label": "arrow shown toward the mapping entity"
+      },
+      {
+        "from": "FactServiceRequest",
+        "to": "MapICMBLink",
+        "label": "arrow shown toward the mapping entity"
+      },
+      {
+        "from": "DimCommonFilter",
+        "to": "MapVendorPermission",
+        "label": "arrow shown toward the mapping entity"
+      }
+    ],
+    "groups": [
+      {
+        "name": "Dimenssion Entity",
+        "members": [
+          "DimRootCause",
+          "DimSAP",
+          "DimSAP_Current",
+          "DimSAP_Initial",
+          "DimLanguage",
+          "DimGeography",
+          "DimQueue",
+          "DimTime",
+          "DimCommonFilter"
+        ]
+      },
+      {
+        "name": "Mapping Entity",
+        "members": [
+          "MapTransferredSR",
+          "MapICMBLink",
+          "MapVendorPermission"
+        ]
+      },
+      {
+        "name": "Special Fact Entity",
+        "members": [
+          "FactServiceRequest",
+          "FactSurvey",
+          "FactTask",
+          "FactOpenBacklog"
+        ]
+      }
+    ]
+  }
+}

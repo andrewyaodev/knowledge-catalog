@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "ingest_id": "ingest:c372407b-55c5-4f16-bfe8-bd7def9caf6a",
+  "domain_id": "commercial-presales",
+  "section": "processes",
+  "knowledge_id": "commercial-presales:transfer-escalation",
+  "source_reference_knowledge_ids": [
+    "source:8f8f945c-d8ae-40ab-96f6-cb464c0e0d05"
+  ],
+  "source_version_ids": [
+    "source-version:3279c65c-3e68-4019-bc06-7d0a5c1a97dd"
+  ],
+  "duplicate_decisions": [],
+  "provider_status": "verified",
+  "warnings": [],
+  "uncertainties": [
+    "The evidence does not establish whether DSS and Fulfillment Team 4 remain the approved external escalation destinations."
+  ],
+  "owner": "Jack Constant",
+  "reviewer_group": [
+    "Jake Le",
+    "Andrew Yao"
+  ],
+  "proposed_at": "2026-07-28T15:42:59.768Z"
+}

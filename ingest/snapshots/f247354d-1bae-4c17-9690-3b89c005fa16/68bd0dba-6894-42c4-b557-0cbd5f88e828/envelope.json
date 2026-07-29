@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:f247354d-1bae-4c17-9690-3b89c005fa16",
+  "source_version_id": "source-version:68bd0dba-6894-42c4-b557-0cbd5f88e828",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DACL\\Advertiser-Advocate-Competency-Level.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DACL\\Advertiser-Advocate-Competency-Level.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Advertiser-Advocate-Competency-Level.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 4591,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:35.069Z",
+    "raw_sha256": "32b75d7dab40bb343ded65427ec17392b05e9f1ac975ffa4547854f23a8a4055"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:35.089Z",
+    "markdown_sha256": "32b75d7dab40bb343ded65427ec17392b05e9f1ac975ffa4547854f23a8a4055",
+    "normalized_text_sha256": "9e1bf225dfff4235ab3a6a5c7fea6174e2439bac160975983c9745db8078d5b0",
+    "near_duplicate_fingerprint": "simhash64:v1:2060701d896e5559",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"1. Report Purpose\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

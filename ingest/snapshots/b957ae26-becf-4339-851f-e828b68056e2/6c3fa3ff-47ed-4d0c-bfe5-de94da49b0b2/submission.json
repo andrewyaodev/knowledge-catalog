@@ -1,0 +1,104 @@
+{
+  "source_id": "source:b957ae26-becf-4339-851f-e828b68056e2",
+  "source_version_id": "source-version:6c3fa3ff-47ed-4d0c-bfe5-de94da49b0b2",
+  "copilot_product": "github-copilot",
+  "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+  "markdown_path": "C:\\Users\\v-andrewyao\\.copilot\\repos\\copilot-worktrees\\knowledge-catalog\\andrewyaodev-ubiquitous-guide\\ingest\\snapshots\\b957ae26-becf-4339-851f-e828b68056e2\\6c3fa3ff-47ed-4d0c-bfe5-de94da49b0b2\\converted.md",
+  "summary": "A concierge journey diagram showing partner sessions, a customized working plan, guided sessions, offboarding, and an invitation to rejoin for new opportunities.",
+  "warnings": [],
+  "uncertainties": [
+    "The main stage sequence is explicit from the connecting arrows. The description of the final curved arrow as a continuing re-engagement loop is inferred from its shape and the Return Invitation wording."
+  ],
+  "image_analysis": {
+    "visible_text": [
+      "Concierge Journey: Key Components & Objectives",
+      "Partner Sessions",
+      "Weekly / Bi-weekly",
+      "30-Minute Meetings",
+      "Working Plan",
+      "Customized Action Plan",
+      "Guided Sessions",
+      "New Resources",
+      "Utilization Check",
+      "Progress Tracking",
+      "Resources • Utilization • Milestones",
+      "Offboarding",
+      "Digital Resources & Next Steps",
+      "Return Invitation",
+      "Rejoin on New Opportunities",
+      "© Microsoft"
+    ],
+    "nodes": [
+      "Partner Sessions — weekly or bi-weekly 30-minute meetings.",
+      "Working Plan — customized action plan.",
+      "Guided Sessions — resources, utilization, and milestones supported by New Resources, Utilization Check, and Progress Tracking.",
+      "New Resources — an internal Guided Sessions component.",
+      "Utilization Check — an internal Guided Sessions component.",
+      "Progress Tracking — an internal Guided Sessions component.",
+      "Offboarding — digital resources and next steps.",
+      "Return Invitation — rejoin on new opportunities."
+    ],
+    "connections": [
+      {
+        "from": "Partner Sessions",
+        "to": "Working Plan",
+        "label": null
+      },
+      {
+        "from": "Working Plan",
+        "to": "Guided Sessions",
+        "label": null
+      },
+      {
+        "from": "Guided Sessions",
+        "to": "Offboarding",
+        "label": null
+      },
+      {
+        "from": "Offboarding",
+        "to": "Return Invitation",
+        "label": null
+      },
+      {
+        "from": "New Resources",
+        "to": "Progress Tracking",
+        "label": "directed segment of the Guided Sessions cycle"
+      },
+      {
+        "from": "Progress Tracking",
+        "to": "Utilization Check",
+        "label": "directed segment of the Guided Sessions cycle"
+      },
+      {
+        "from": "Utilization Check",
+        "to": "New Resources",
+        "label": "directed segment of the Guided Sessions cycle"
+      },
+      {
+        "from": "Return Invitation",
+        "to": "Return Invitation",
+        "label": "a large curved arrow depicts a continuing re-engagement loop"
+      }
+    ],
+    "groups": [
+      {
+        "name": "Concierge Journey stages",
+        "members": [
+          "Partner Sessions",
+          "Working Plan",
+          "Guided Sessions",
+          "Offboarding",
+          "Return Invitation"
+        ]
+      },
+      {
+        "name": "Guided Sessions components",
+        "members": [
+          "New Resources",
+          "Utilization Check",
+          "Progress Tracking"
+        ]
+      }
+    ]
+  }
+}

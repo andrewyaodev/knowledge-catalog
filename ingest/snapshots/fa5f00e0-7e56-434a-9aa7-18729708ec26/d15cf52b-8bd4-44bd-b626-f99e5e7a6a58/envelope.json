@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:fa5f00e0-7e56-434a-9aa7-18729708ec26",
+  "source_version_id": "source-version:d15cf52b-8bd4-44bd-b626-f99e5e7a6a58",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\image-7dcde322-ebf5-433c-8b1b-49a010bbd9a9.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\image-7dcde322-ebf5-433c-8b1b-49a010bbd9a9.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "image-7dcde322-ebf5-433c-8b1b-49a010bbd9a9.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 708945,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:57:34.433Z",
+    "raw_sha256": "830f1cbfae2d0c3fb27ec83be7d2ed438ef66faca1196094d7a2c911ac699e7d"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:57:34.461Z",
+    "markdown_sha256": "09858c4c3932dc222664ac25a74e14c46d9f61d5cb5a9fb59bc951e0ae561041",
+    "normalized_text_sha256": "55c847d4d25ae5405b1e148df70dead7a94b19d44425b7614f1923f5156574f4",
+    "near_duplicate_fingerprint": "simhash64:v1:3a3b051a8f05cf88",
+    "summary": "A Microsoft Partner web page promoting Partner Concierge through dedicated consultations, activation and learn-more actions, and a personalized-partnership growth message.",
+    "warnings": [],
+    "uncertainties": [
+      "No visible text is unreadable. The photograph does not establish what application or activity is on the device, so none is asserted."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

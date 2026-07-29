@@ -44,7 +44,7 @@ const PPTX_SLIDE_BOUNDARY_RE = /^##\s+Slide\s+\d+/m;
 const XLSX_SHEET_BOUNDARY_RE = /^##\s+Sheet\s+\S/m;
 const IMAGE_VISIBLE_TEXT_RE = /^##\s+Visible text/im;
 const IMAGE_NARRATIVE_RE = /^##\s+Narrative/im;
-const ACTIVE_CONTENT_RE = /<script[\s>]|<iframe[\s>]|on\w+\s*=/i;
+const ACTIVE_CONTENT_RE = /<script[\s>]|<iframe[\s>]|<[^>]*\son\w+\s*=/i;
 const SOURCE_UNREADABLE_RE = /encrypt|password.protect|unreadable|corrupt|unsupported/i;
 const TRUNCATION_NOTICE_RE = /truncat/i;
 const TABLE_LINE_RE = /^\s*\|.*\|\s*$/;

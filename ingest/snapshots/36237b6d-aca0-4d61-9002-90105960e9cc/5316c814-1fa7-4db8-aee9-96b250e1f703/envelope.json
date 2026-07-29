@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:36237b6d-aca0-4d61-9002-90105960e9cc",
+  "source_version_id": "source-version:5316c814-1fa7-4db8-aee9-96b250e1f703",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\TP&D.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\TP&D.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "TP&D.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 1705,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:30.358Z",
+    "raw_sha256": "3f67f88c01c09a49b7fa6c38785a895d78387a5d2058c1e7b8f0003db88e49a7"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:30.375Z",
+    "markdown_sha256": "3f67f88c01c09a49b7fa6c38785a895d78387a5d2058c1e7b8f0003db88e49a7",
+    "normalized_text_sha256": "2d4d66c049cd485227627473b41409624971ebf610be0271b8879f1db821d942",
+    "near_duplicate_fingerprint": "simhash64:v1:3abf353fcbd5978f",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"👋 Welcome to the TP&D Wiki\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

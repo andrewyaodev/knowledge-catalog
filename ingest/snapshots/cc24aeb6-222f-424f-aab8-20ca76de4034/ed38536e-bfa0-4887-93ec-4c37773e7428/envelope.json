@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:cc24aeb6-222f-424f-aab8-20ca76de4034",
+  "source_version_id": "source-version:ed38536e-bfa0-4887-93ec-4c37773e7428",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\TP&D\\Overview.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\PACE%2DPartner\\TP&D\\Overview.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Overview.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 7678,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:23:37.283Z",
+    "raw_sha256": "da82bba6368e1c311263c518fd127a6c8016c72aabb8fa8a2fbe1bf6def24969"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:23:37.342Z",
+    "markdown_sha256": "da82bba6368e1c311263c518fd127a6c8016c72aabb8fa8a2fbe1bf6def24969",
+    "normalized_text_sha256": "e2030506d19794654edcad77ef551cb04ce14092c42397e6aa3959c4d64da88b",
+    "near_duplicate_fingerprint": "simhash64:v1:26b5111ba3e4c38b",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"Business Overview\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

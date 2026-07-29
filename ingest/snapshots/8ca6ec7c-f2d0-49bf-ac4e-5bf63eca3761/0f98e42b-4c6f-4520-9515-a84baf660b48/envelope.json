@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:8ca6ec7c-f2d0-49bf-ac4e-5bf63eca3761",
+  "source_version_id": "source-version:0f98e42b-4c6f-4520-9515-a84baf660b48",
+  "ingest_id": "ingest:f0535f91-9fe0-47f9-bcdf-59b9e8928a16",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Sales_services_Ads.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\Sales_services_Ads.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "Sales_services_Ads.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 141931,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:57:46.625Z",
+    "raw_sha256": "d8551aa3a505ce089539477b308c80741216329df5f53d74eff040358e6b24b1"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:57:46.663Z",
+    "markdown_sha256": "34d6cf13ef5835b831af553684a46640cb484ae91d9ee55c5c7d5c978314f3e3",
+    "normalized_text_sha256": "6edf38b0d362b41a82e53f7a7f29d27e0510fa0c9f2f17a7a12ade05580ac848",
+    "near_duplicate_fingerprint": "simhash64:v1:6857a103efe7cb5d",
+    "summary": "A Sales Services journey spanning lead generation, acquisition, and retention, with digital self-service, advocate milestones, six service offers, channel indicators, and back-office support.",
+    "warnings": [
+      "The image includes a small embedded web-page thumbnail whose internal content could not be transcribed reliably."
+    ],
+    "uncertainties": [
+      "A small web-page thumbnail appears below “Copilot – Web Front doors,” but its internal text is too small to read reliably.",
+      "The placement of the six advocate service offers suggests alignment to journey milestones, but the image does not draw explicit connectors from each offer to a numbered milestone.",
+      "“Back Office (AES)” is described as enabling advocates; the connection to the overall Advocate Engagement layer is inferred from that text and its placement beneath the offers."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

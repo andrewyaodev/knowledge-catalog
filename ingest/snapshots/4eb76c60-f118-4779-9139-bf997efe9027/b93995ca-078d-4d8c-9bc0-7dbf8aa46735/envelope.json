@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:4eb76c60-f118-4779-9139-bf997efe9027",
+  "source_version_id": "source-version:b93995ca-078d-4d8c-9bc0-7dbf8aa46735",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DACL.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DACL.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "MSS%2DACL.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 9908,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:33.242Z",
+    "raw_sha256": "43942c9d18c971c88768268aa76d80bd4393b0f8720b5fe17049669b55004272"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:33.272Z",
+    "markdown_sha256": "43942c9d18c971c88768268aa76d80bd4393b0f8720b5fe17049669b55004272",
+    "normalized_text_sha256": "271187fbb33182e32a7f78e33500bc61ba18beba0b8ec2e0ba39aaaeb37d491d",
+    "near_duplicate_fingerprint": "simhash64:v1:2a25511987b656d9",
+    "summary": "Full-fidelity Markdown conversion of the Wiki page \"ACL (Advocate Competency Level) Project Overview\", preserving its headings, tables, links, and business content.",
+    "warnings": [],
+    "uncertainties": [],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:7b391f45-e3b3-43c1-b02e-549f5e56b5f6",
+  "source_version_id": "source-version:ab26154b-35b5-4bc0-b6dc-3572c16e2c2e",
+  "ingest_id": "ingest:41bd97f7-ad1e-4f6e-a80f-25fd57133add",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DAstro.md",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\Business-Intelligence\\MSS%2DAstro.md",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "MSS%2DAstro.md",
+    "mime_type": "text/markdown",
+    "extension": ".md",
+    "byte_size": 0,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:22:43.255Z",
+    "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:22:43.269Z",
+    "markdown_sha256": "02f7ddf23970ac5bad84537bd620a2b34104ce65e6679240fd1d627e1d47ba75",
+    "normalized_text_sha256": "8efeefb2eb248f3d644635d26c90c3db66ccc1307c82445c14c0221ba07143a5",
+    "near_duplicate_fingerprint": "simhash64:v1:336021fc9e408490",
+    "summary": "Full-fidelity conversion record for the empty Wiki page \"MSS-Astro\".",
+    "warnings": [],
+    "uncertainties": [
+      "The source Wiki page contains no body content."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}

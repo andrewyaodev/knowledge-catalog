@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "source_id": "source:51926986-27a0-4cf9-b60d-2da772c63278",
+  "source_version_id": "source-version:6e410f4e-bcaa-497f-9384-16ec7d07e7b2",
+  "ingest_id": "ingest:9b109fe7-a69f-461c-a427-c44268c02746",
+  "status": "converted",
+  "provider": {
+    "kind": "local",
+    "original_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\image-f97dbf71-cffc-4e17-a6c8-5b4e2a8f999e.png",
+    "canonical_locator": "C:\\Repository\\MSS COE Wiki\\.attachments\\image-f97dbf71-cffc-4e17-a6c8-5b4e2a8f999e.png",
+    "provider_item_id": null,
+    "repository": null,
+    "ref_or_commit": null,
+    "git_object_id": null,
+    "etag": null,
+    "last_modified": null
+  },
+  "source": {
+    "title": "image-f97dbf71-cffc-4e17-a6c8-5b4e2a8f999e.png",
+    "mime_type": "image/png",
+    "extension": ".png",
+    "byte_size": 275359,
+    "source_date": null,
+    "retrieved_at": "2026-07-28T14:57:39.928Z",
+    "raw_sha256": "fb428db7a5eea057f3ef891b2cbd1ed10a3df51e29176e1842c4fee6c8e9eb12"
+  },
+  "conversion": {
+    "copilot_product": "github-copilot",
+    "session_id": "f8485693-4828-4221-8a08-29c1499ba32f",
+    "converted_at": "2026-07-28T14:57:39.948Z",
+    "markdown_sha256": "3a746d4bdc5a7367ed5505a84e2a1cc1f8f306eb9e94ed99567a6d0c9424268e",
+    "normalized_text_sha256": "74c84d9d5e718ff7974e335442ebc6ee7362792981375c072f0399424b2a0b29",
+    "near_duplicate_fingerprint": "simhash64:v1:bcef617feb40d9d5",
+    "summary": "A Reporting View entity diagram grouping nine dimensions, four special fact entities, and three mapping entities, with dense fact-to-dimension links and three mapping links.",
+    "warnings": [],
+    "uncertainties": [
+      "The center-to-left relationship lines cross densely. The connections above record the apparent all-to-all pattern between the four special fact entities and nine dimensions; individual crossed paths are less visually certain than the three isolated mapping-entity connections.",
+      "The arrows document the direction of the arrowheads as drawn; the image does not define relationship cardinality or database join semantics."
+    ],
+    "staged_binary_deleted_at": null
+  },
+  "promotion": {
+    "candidate_domain_ids": [],
+    "candidate_knowledge_ids": [],
+    "promoted_knowledge_ids": []
+  }
+}
